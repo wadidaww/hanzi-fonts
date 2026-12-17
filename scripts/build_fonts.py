@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""
+Build the HanziPinyinID Sans font family (Regular & Bold) in TTF and WOFF2.
+
+Architecture:
+- Extracts Noto Sans CJK SC (Regular / Bold) outlines and converts cubic CFF
+  outlines to TrueType quadratic curves via Cu2QuPen.
+- Pre-scales Latin/Pinyin helper glyphs once so all annotated Hanzi and
+  multi-character word glyphs are flat (depth-1) TrueType composite glyphs
+  using pure integer (x, y) translations — ensuring 100% consistent rendering
+  across Windows, macOS, Linux, browsers, and Office suites while keeping file
+  sizes compact (~1.5-2 MB TTF, ~700 KB WOFF2).
+- Uses OpenType GSUB (liga + calt with useExtension, ordered longest-first)
+  so multi-character Chinese words automatically render per-character
+  context-aware pinyin above each character and a unified Indonesian word
+  translation centered underneath with a subtle word-grouping bar.
+"""
+
+import json
+import os
+import time
+from fontTools.fontBuilder import FontBuilder
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
+
+BASE_DIR = "/home/antigravity/chinese-pinyin-id-fonts"
+DICT_PATH = os.path.join(BASE_DIR, "dictionary.json")
+DIST_DIR = os.path.join(BASE_DIR, "dist")
+
+NOTO_REGULAR = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+NOTO_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
+NOTO_SC_INDEX = 2  # Noto Sans CJK SC
+
+# Vertical & horizontal typographic constants (UPM = 1000)
+UPM = 1000
+ASCENT = 1360
+DESCENT = -550
+LINE_GAP = 120
+
+PY_SCALE = 0.295
+PY_SCALE_SM = 0.245
+PY_BASELINE_Y = 965
+
+ID_SCALE = 0.235
+ID_SCALE_SM = 0.205
+ID_BASELINE_Y = -395
+
+BAR_Y_BOTTOM = -160
+BAR_Y_TOP = -146  # 14-unit hairline grouping bar for multi-character words
+
+SINGLE_CELL_W = 1120
+WORD_SLOT_W = 1080
+WORD_OUTER_PAD = 60
+
+# Base characters to copy directly into cmap (ASCII + Pinyin + CJK & typographic punctuation)
+BASE_LATIN_CHARS = (
+    [chr(c) for c in range(0x20, 0x7F)]
+    + list("āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüêńňǹĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙÜ")
+    + list("，。！？、；：“”‘’（）【】《》—–…·・•～￥「」『』〈〉°±×÷％＋－＝")
+)
+
+
+def extract_tt_glyph(src_glyph_set, gname: str, scale: float = 1.0) -> Glyph:
+    """Convert a CFF glyph to a TrueType quadratic Glyph, optionally scaled."""
+    tt_pen = TTGlyphPen(None)
+    cu2qu_pen = Cu2QuPen(tt_pen, max_err=1.0, reverse_direction=True)
+    if scale != 1.0:
+        t_pen = TransformPen(cu2qu_pen, (scale, 0, 0, scale, 0, 0))
+        src_glyph_set[gname].draw(t_pen)
+    else:
+        src_glyph_set[gname].draw(cu2qu_pen)
+    return tt_pen.glyph()
+
+
+def make_rect_glyph(x0: int, y0: int, x1: int, y1: int) -> Glyph:
+    """Create a simple filled rectangle TrueType glyph (clockwise outer contour)."""
+    pen = TTGlyphPen(None)
+    pen.moveTo((x0, y0))
+    pen.lineTo((x0, y1))
+    pen.lineTo((x1, y1))
+    pen.lineTo((x1, y0))
+    pen.closePath()
+    return pen.glyph()
+
+
+def make_composite(components_spec: list[tuple[str, int, int]]) -> Glyph:
+    """Build a flat TrueType composite Glyph from (glyphName, x, y) tuples."""
+    g = Glyph()
+    g.numberOfContours = -1
+    g.components = []
+    for gname, x, y in components_spec:
+        comp = GlyphComponent()
+        comp.glyphName = gname
+        comp.x = int(round(x))
+        comp.y = int(round(y))
+        comp.flags = 0x0002  # ARGS_ARE_XY_VALUES
+        g.components.append(comp)
+    return g
+
+
+def build_font(style: str, ttc_path: str, dictionary: dict):
+    t0 = time.time()
+    is_bold = style == "Bold"
+    print(f"\n=== Building HanziPinyinID Sans {style} ===")
+
+    src_font = TTFont(ttc_path, fontNumber=NOTO_SC_INDEX)
+    src_gs = src_font.getGlyphSet()
+    src_cmap = src_font.getBestCmap()
+    src_hmtx = src_font["hmtx"]
+
+    chars_dict = dictionary["chars"]
+    words_dict = dictionary["words"]
+
+    glyphs: dict[str, Glyph] = {}
+    metrics: dict[str, tuple[int, int]] = {}  # glyphName -> (advanceWidth, lsb)
+    cmap: dict[int, str] = {}
+
+    # 1. .notdef glyph (clean hollow box)
+    pen = TTGlyphPen(None)
+    pen.moveTo((100, 0))
+    pen.lineTo((100, 750))
+    pen.lineTo((600, 750))
+    pen.lineTo((600, 0))
+    pen.closePath()
+    pen.moveTo((170, 70))
+    pen.lineTo((530, 70))
+    pen.lineTo((530, 680))
+    pen.lineTo((170, 680))
+    pen.closePath()
+    glyphs[".notdef"] = pen.glyph()
+    metrics[".notdef"] = (700, 100)
+
+    # 2. Copy base Latin, Pinyin, and CJK punctuation directly
+    for ch in BASE_LATIN_CHARS:
+        cp = ord(ch)
+        if cp not in src_cmap:
+            continue
+        src_gname = src_cmap[cp]
+        gname = f"u{cp:04X}"
+        if gname in glyphs:
+            continue
+        glyphs[gname] = extract_tt_glyph(src_gs, src_gname, scale=1.0)
+        adv, lsb = src_hmtx[src_gname]
+        # Give space slightly wider visual rhythm to pair nicely with annotated Hanzi
+        if cp == 0x20:
+            adv = 300
+        metrics[gname] = (adv, lsb)
+        cmap[cp] = gname
+
+    # 3. Collect all Latin/Pinyin characters needed for annotations and pre-scale ONCE
+    py_needed = set()
+    id_needed = set()
+    for info in chars_dict.values():
+        py_needed.update(info["pinyin"])
+        id_needed.update(info["id"])
+    for info in words_dict.values():
+        for p in info["pinyin"]:
+            py_needed.update(p)
+        id_needed.update(info["id"])
+
+    # Pre-scaled helper glyphs + scaled advance widths
+    py_adv: dict[str, int] = {}
+    py_sm_adv: dict[str, int] = {}
+    for ch in sorted(py_needed):
+        cp = ord(ch)
+        if cp not in src_cmap:
+            continue
+        src_gname = src_cmap[cp]
+        orig_adv = src_hmtx[src_gname][0]
+        if ch != " ":
+            glyphs[f"py.{cp:04X}"] = extract_tt_glyph(src_gs, src_gname, scale=PY_SCALE)
+            metrics[f"py.{cp:04X}"] = (int(round(orig_adv * PY_SCALE)), 0)
+            glyphs[f"pysm.{cp:04X}"] = extract_tt_glyph(src_gs, src_gname, scale=PY_SCALE_SM)
+            metrics[f"pysm.{cp:04X}"] = (int(round(orig_adv * PY_SCALE_SM)), 0)
+        py_adv[ch] = int(round(orig_adv * PY_SCALE))
+        py_sm_adv[ch] = int(round(orig_adv * PY_SCALE_SM))
+
+    id_adv: dict[str, int] = {}
+    id_sm_adv: dict[str, int] = {}
+    for ch in sorted(id_needed):
+        cp = ord(ch)
+        if cp not in src_cmap:
+            continue
+        src_gname = src_cmap[cp]
+        orig_adv = src_hmtx[src_gname][0]
+        if ch != " ":
+            glyphs[f"id.{cp:04X}"] = extract_tt_glyph(src_gs, src_gname, scale=ID_SCALE)
+            metrics[f"id.{cp:04X}"] = (int(round(orig_adv * ID_SCALE)), 0)
+            glyphs[f"idsm.{cp:04X}"] = extract_tt_glyph(src_gs, src_gname, scale=ID_SCALE_SM)
+            metrics[f"idsm.{cp:04X}"] = (int(round(orig_adv * ID_SCALE_SM)), 0)
+        id_adv[ch] = int(round(orig_adv * ID_SCALE))
+        id_sm_adv[ch] = int(round(orig_adv * ID_SCALE_SM))
+
+    def measure_text(text: str, adv_map: dict[str, int], tracking: int = 0) -> int:
+        if not text:
+            return 0
+        total = sum(adv_map.get(c, 0) for c in text)
+        if len(text) > 1 and tracking:
+            total += tracking * (len(text) - 1)
+        return total
+
+    def layout_text_components(
+        text: str,
+        prefix: str,
+        adv_map: dict[str, int],
+        center_x: float,
+        baseline_y: int,
+        tracking: int = 0,
+    ) -> list[tuple[str, int, int]]:
+        total_w = measure_text(text, adv_map, tracking)
+        cur_x = center_x - total_w / 2.0
+        comps = []
+        for ch in text:
+            cp = ord(ch)
+            if ch != " " and f"{prefix}.{cp:04X}" in glyphs:
+                comps.append((f"{prefix}.{cp:04X}", int(round(cur_x)), baseline_y))
+            cur_x += adv_map.get(ch, 0) + tracking
+        return comps
+
+    # 4. Extract raw base Hanzi simple glyphs (hz.uXXXX)
+    valid_hanzi = set()
+    for ch in sorted(chars_dict.keys()):
+        cp = ord(ch)
+        if cp not in src_cmap:
+            continue
+        src_gname = src_cmap[cp]
+        hz_name = f"hz.u{cp:04X}"
+        glyphs[hz_name] = extract_tt_glyph(src_gs, src_gname, scale=1.0)
+        metrics[hz_name] = (1000, 0)
+        valid_hanzi.add(ch)
+
+    print(f"  Extracted {len(valid_hanzi)} base Hanzi glyphs in {time.time() - t0:.1f}s")
+
+    # 5. Build annotated single-character composite glyphs (uXXXX -> mapped in cmap)
+    for ch in sorted(valid_hanzi):
+        cp = ord(ch)
+        info = chars_dict[ch]
+        py_text = info["pinyin"]
+        id_text = info["id"]
+
+        # Choose pinyin scale to stay comfortably inside SINGLE_CELL_W
+        py_w = measure_text(py_text, py_adv, tracking=4)
+        if py_w <= SINGLE_CELL_W - 80:
+            py_prefix, py_map, py_track = "py", py_adv, 4
+        else:
+            py_prefix, py_map, py_track = "pysm", py_sm_adv, 2
+            py_w = measure_text(py_text, py_sm_adv, tracking=2)
+
+        # Choose Indonesian gloss scale & advance width (zero horizontal collisions!)
+        cell_w = SINGLE_CELL_W
+        id_prefix, id_map, id_track = "id", id_adv, 3
+        if id_text:
+            id_w = measure_text(id_text, id_adv, tracking=3)
+            if id_w <= SINGLE_CELL_W - 80:
+                id_prefix, id_map, id_track = "id", id_adv, 3
+            else:
+                id_w_sm = measure_text(id_text, id_sm_adv, tracking=2)
+                id_prefix, id_map, id_track = "idsm", id_sm_adv, 2
+                if id_w_sm > SINGLE_CELL_W - 70:
+                    cell_w = int(id_w_sm + 100)
+
+        center_x = cell_w / 2.0
+        hz_x = int(round(center_x - 500))  # center 1000-unit Hanzi
+
+        comps = [(f"hz.u{cp:04X}", hz_x, 0)]
+        if py_text:
+            comps.extend(
+                layout_text_components(py_text, py_prefix, py_map, center_x, PY_BASELINE_Y, py_track)
+            )
+        if id_text:
+            comps.extend(
+                layout_text_components(id_text, id_prefix, id_map, center_x, ID_BASELINE_Y, id_track)
+            )
+
+        gname = f"u{cp:04X}"
+        glyphs[gname] = make_composite(comps)
+        metrics[gname] = (cell_w, 0)
+        cmap[cp] = gname
+
+    # 6. Pre-build subtle word-group hairline bar glyphs (reused by all multi-char words!)
+    bar_cache: dict[int, str] = {}
+
+    def get_bar_glyph(bar_w: int) -> str:
+        # Quantize bar width to nearest 40 units to keep helper glyph count tiny
+        qw = max(400, int(round(bar_w / 40.0)) * 40)
+        if qw not in bar_cache:
+            bname = f"bar.{qw}"
+            glyphs[bname] = make_rect_glyph(0, BAR_Y_BOTTOM, qw, BAR_Y_TOP)
+            metrics[bname] = (qw, 0)
+            bar_cache[qw] = bname
+        return bar_cache[qw]
+
+    # 7. Build multi-character word composite glyphs & GSUB rules (ordered longest-first!)
+    fea_rules = []
+    word_list = [
+        (w, info)
+        for w, info in words_dict.items()
+        if all(c in valid_hanzi for c in w) and len(info["pinyin"]) == len(w)
+    ]
+    # Sort longest first, then lexicographically — critical for OpenType greedy match!
+    word_list.sort(key=lambda item: (-len(item[0]), item[0]))
+
+    for idx, (word, info) in enumerate(word_list):
+        n = len(word)
+        py_list = info["pinyin"]
+        id_text = info["id"]
+
+        base_w = n * WORD_SLOT_W + 2 * WORD_OUTER_PAD
+        # Check Indonesian word translation width
+        id_w = measure_text(id_text, id_adv, tracking=4)
+        if id_w <= base_w - 100:
+            id_prefix, id_map, id_track = "id", id_adv, 4
+            total_w = base_w
+        else:
+            id_w_sm = measure_text(id_text, id_sm_adv, tracking=2)
+            id_prefix, id_map, id_track = "idsm", id_sm_adv, 2
+            total_w = max(base_w, int(id_w_sm + 120))
+
+        # Center the N Hanzi slots inside total_w
+        slots_total_w = n * WORD_SLOT_W
+        slots_start_x = (total_w - slots_total_w) / 2.0
+
+        comps = []
+        for i, ch in enumerate(word):
+            cp = ord(ch)
+            slot_cx = slots_start_x + i * WORD_SLOT_W + WORD_SLOT_W / 2.0
+            hz_x = int(round(slot_cx - 500))
+            comps.append((f"hz.u{cp:04X}", hz_x, 0))
+
+            py_text = py_list[i]
+            if py_text:
+                py_w = measure_text(py_text, py_adv, tracking=4)
+                if py_w <= WORD_SLOT_W - 60:
+                    comps.extend(
+                        layout_text_components(py_text, "py", py_adv, slot_cx, PY_BASELINE_Y, 4)
+                    )
+                else:
+                    comps.extend(
+                        layout_text_components(py_text, "pysm", py_sm_adv, slot_cx, PY_BASELINE_Y, 2)
+                    )
+
+        # Subtle word-group bar spanning under the Hanzi word
+        bar_span = int(slots_total_w - 140)
+        bname = get_bar_glyph(bar_span)
+        actual_bar_w = metrics[bname][0]
+        bar_x = int(round((total_w - actual_bar_w) / 2.0))
+        comps.append((bname, bar_x, 0))
+
+        # Centered Indonesian word translation below the bar
+        if id_text:
+            comps.extend(
+                layout_text_components(
+                    id_text, id_prefix, id_map, total_w / 2.0, ID_BASELINE_Y, id_track
+                )
+            )
+
+        w_gname = f"w.{idx:04d}"
+        glyphs[w_gname] = make_composite(comps)
+        metrics[w_gname] = (total_w, 0)
+
+        input_seq = " ".join(f"u{ord(c):04X}" for c in word)
+        fea_rules.append(f"    sub {input_seq} by {w_gname};")
+
+    print(
+        f"  Built {len(valid_hanzi)} char glyphs + {len(word_list)} word ligatures "
+        f"(total {len(glyphs)} glyphs) in {time.time() - t0:.1f}s"
+    )
+
+    # 8. Assemble TrueType font using FontBuilder
+    glyph_order = [".notdef"] + sorted(k for k in glyphs.keys() if k != ".notdef")
+
+    fb = FontBuilder(UPM, isTTF=True)
+    fb.setupGlyphOrder(glyph_order)
+    fb.setupCharacterMap(cmap)
+    fb.setupGlyf(glyphs)
+
+    # Recalculate accurate bounding boxes for all simple + composite glyphs
+    glyf_table = fb.font["glyf"]
+    for gname in glyph_order:
+        g = glyf_table[gname]
+        if g.numberOfContours != 0:
+            g.recalcBounds(glyf_table)
+            xMin = getattr(g, "xMin", 0)
+            adv = metrics[gname][0]
+            metrics[gname] = (adv, xMin)
+
+    fb.setupHorizontalMetrics(metrics)
+    fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT, lineGap=LINE_GAP)
+
+    family_name = "HanziPinyinID Sans"
+    ps_name = f"HanziPinyinIDSans-{style}"
+    full_name = f"{family_name} {style}"
+
+    fb.setupNameTable(
+        {
+            "familyName": family_name,
+            "styleName": style,
+            "uniqueFontIdentifier": f"1.000;HPID;{ps_name}",
+            "fullName": full_name,
+            "version": "Version 1.000",
+            "psName": ps_name,
+            "copyright": "Derived from Noto Sans CJK SC (SIL OFL 1.1). Pinyin & Indonesian dictionary annotations CC BY-SA 4.0.",
+            "description": "Simplified Chinese font with Pinyin above each character and Indonesian word/character translations below.",
+        }
+    )
+
+    fb.setupOS2(
+        version=4,
+        sTypoAscender=ASCENT,
+        sTypoDescender=DESCENT,
+        sTypoLineGap=LINE_GAP,
+        usWinAscent=ASCENT,
+        usWinDescent=abs(DESCENT),
+        usWeightClass=700 if is_bold else 400,
+        fsSelection=(0x0020 if is_bold else 0x0040) | 0x0080,  # USE_TYPO_METRICS
+        sxHeight=557,
+        sCapHeight=733,
+    )
+    fb.font["head"].macStyle = 0x0001 if is_bold else 0x0000
+    fb.setupPost()
+    fb.setupMaxp()
+
+    # 9. Compile OpenType GSUB feature table (liga + calt with useExtension)
+    fea_code = (
+        "languagesystem DFLT dflt;\n"
+        "languagesystem hani dflt;\n"
+        "languagesystem latn dflt;\n\n"
+        "lookup word_ligatures useExtension {\n"
+        + "\n".join(fea_rules)
+        + "\n} word_ligatures;\n\n"
+        "feature liga {\n"
+        "    lookup word_ligatures;\n"
+        "} liga;\n\n"
+        "feature calt {\n"
+        "    lookup word_ligatures;\n"
+        "} calt;\n"
+    )
+
+    print("  Compiling OpenType GSUB ligature table...")
+    addOpenTypeFeaturesFromString(fb.font, fea_code)
+
+    os.makedirs(DIST_DIR, exist_ok=True)
+    ttf_path = os.path.join(DIST_DIR, f"{ps_name}.ttf")
+    woff2_path = os.path.join(DIST_DIR, f"{ps_name}.woff2")
+
+    fb.save(ttf_path)
+    ttf_size = os.path.getsize(ttf_path) / (1024 * 1024)
+    print(f"  Saved TTF:   {ttf_path} ({ttf_size:.2f} MB)")
+
+    # Also save WOFF2 for fast web embedding
+    woff_font = TTFont(ttf_path)
+    woff_font.flavor = "woff2"
+    woff_font.save(woff2_path)
+    woff_size = os.path.getsize(woff2_path) / (1024 * 1024)
+    print(f"  Saved WOFF2: {woff2_path} ({woff_size:.2f} MB) [total {time.time() - t0:.1f}s]")
+
+    return ttf_path, woff2_path
+
+
+def main():
+    dictionary = json.load(open(DICT_PATH, encoding="utf-8"))
+    build_font("Regular", NOTO_REGULAR, dictionary)
+    build_font("Bold", NOTO_BOLD, dictionary)
+    print("\nAll fonts built successfully!")
+
+
+if __name__ == "__main__":
+    main()
