@@ -16,6 +16,7 @@ Architecture:
   translation centered underneath with a subtle word-grouping bar.
 """
 
+import argparse
 import json
 import os
 import time
@@ -28,8 +29,26 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
 
 BASE_DIR = "/home/antigravity/chinese-pinyin-id-fonts"
-DICT_PATH = os.path.join(BASE_DIR, "dictionary.json")
 DIST_DIR = os.path.join(BASE_DIR, "dist")
+
+LANG_CONFIGS = {
+    "id": {
+        "dict_path": os.path.join(BASE_DIR, "dictionary.json"),
+        "gloss_key": "id",
+        "family_name": "HanziPinyinID Sans",
+        "ps_prefix": "HanziPinyinIDSans",
+        "uid_tag": "HPID",
+        "lang_name": "Indonesian",
+    },
+    "en": {
+        "dict_path": os.path.join(BASE_DIR, "dictionary_en.json"),
+        "gloss_key": "gloss",
+        "family_name": "HanziPinyinEN Sans",
+        "ps_prefix": "HanziPinyinENSans",
+        "uid_tag": "HPEN",
+        "lang_name": "English",
+    },
+}
 
 NOTO_REGULAR = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 NOTO_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
@@ -102,10 +121,11 @@ def make_composite(components_spec: list[tuple[str, int, int]]) -> Glyph:
     return g
 
 
-def build_font(style: str, ttc_path: str, dictionary: dict):
+def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
     t0 = time.time()
     is_bold = style == "Bold"
-    print(f"\n=== Building HanziPinyinID Sans {style} ===")
+    gloss_key = cfg["gloss_key"]
+    print(f"\n=== Building {cfg['family_name']} {style} ===")
 
     src_font = TTFont(ttc_path, fontNumber=NOTO_SC_INDEX)
     src_gs = src_font.getGlyphSet()
@@ -156,11 +176,11 @@ def build_font(style: str, ttc_path: str, dictionary: dict):
     id_needed = set()
     for info in chars_dict.values():
         py_needed.update(info["pinyin"])
-        id_needed.update(info["id"])
+        id_needed.update(info.get(gloss_key, ""))
     for info in words_dict.values():
         for p in info["pinyin"]:
             py_needed.update(p)
-        id_needed.update(info["id"])
+        id_needed.update(info.get(gloss_key, ""))
 
     # Pre-scaled helper glyphs + scaled advance widths
     py_adv: dict[str, int] = {}
@@ -240,7 +260,7 @@ def build_font(style: str, ttc_path: str, dictionary: dict):
         cp = ord(ch)
         info = chars_dict[ch]
         py_text = info["pinyin"]
-        id_text = info["id"]
+        id_text = info.get(gloss_key, "")
 
         # Choose pinyin scale to stay comfortably inside SINGLE_CELL_W
         py_w = measure_text(py_text, py_adv, tracking=4)
@@ -250,7 +270,7 @@ def build_font(style: str, ttc_path: str, dictionary: dict):
             py_prefix, py_map, py_track = "pysm", py_sm_adv, 2
             py_w = measure_text(py_text, py_sm_adv, tracking=2)
 
-        # Choose Indonesian gloss scale & advance width (zero horizontal collisions!)
+        # Choose translation gloss scale & advance width (zero horizontal collisions!)
         cell_w = SINGLE_CELL_W
         id_prefix, id_map, id_track = "id", id_adv, 3
         if id_text:
@@ -307,7 +327,7 @@ def build_font(style: str, ttc_path: str, dictionary: dict):
     for idx, (word, info) in enumerate(word_list):
         n = len(word)
         py_list = info["pinyin"]
-        id_text = info["id"]
+        id_text = info.get(gloss_key, "")
 
         base_w = n * WORD_SLOT_W + 2 * WORD_OUTER_PAD
         # Check Indonesian word translation width
@@ -391,20 +411,21 @@ def build_font(style: str, ttc_path: str, dictionary: dict):
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT, lineGap=LINE_GAP)
 
-    family_name = "HanziPinyinID Sans"
-    ps_name = f"HanziPinyinIDSans-{style}"
+    family_name = cfg["family_name"]
+    ps_name = f"{cfg['ps_prefix']}-{style}"
     full_name = f"{family_name} {style}"
+    lang_name = cfg["lang_name"]
 
     fb.setupNameTable(
         {
             "familyName": family_name,
             "styleName": style,
-            "uniqueFontIdentifier": f"1.000;HPID;{ps_name}",
+            "uniqueFontIdentifier": f"1.000;{cfg['uid_tag']};{ps_name}",
             "fullName": full_name,
             "version": "Version 1.000",
             "psName": ps_name,
-            "copyright": "Derived from Noto Sans CJK SC (SIL OFL 1.1). Pinyin & Indonesian dictionary annotations CC BY-SA 4.0.",
-            "description": "Simplified Chinese font with Pinyin above each character and Indonesian word/character translations below.",
+            "copyright": f"Derived from Noto Sans CJK SC (SIL OFL 1.1). Pinyin & {lang_name} dictionary annotations CC BY-SA 4.0.",
+            "description": f"Simplified Chinese font with Pinyin above each character and {lang_name} word/character translations below.",
         }
     )
 
@@ -462,10 +483,22 @@ def build_font(style: str, ttc_path: str, dictionary: dict):
 
 
 def main():
-    dictionary = json.load(open(DICT_PATH, encoding="utf-8"))
-    build_font("Regular", NOTO_REGULAR, dictionary)
-    build_font("Bold", NOTO_BOLD, dictionary)
-    print("\nAll fonts built successfully!")
+    parser = argparse.ArgumentParser(description="Build HanziPinyin Sans font sets.")
+    parser.add_argument(
+        "--lang",
+        choices=["id", "en", "all"],
+        default="id",
+        help="Language edition to build (id, en, or all)",
+    )
+    args = parser.parse_args()
+    langs = ["id", "en"] if args.lang == "all" else [args.lang]
+
+    for lang in langs:
+        cfg = LANG_CONFIGS[lang]
+        dictionary = json.load(open(cfg["dict_path"], encoding="utf-8"))
+        build_font("Regular", NOTO_REGULAR, dictionary, cfg)
+        build_font("Bold", NOTO_BOLD, dictionary, cfg)
+    print("\nAll requested fonts built successfully!")
 
 
 if __name__ == "__main__":
