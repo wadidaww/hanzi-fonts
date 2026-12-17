@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HanziIndo Sans — Live Interactive Font Tester</title>
+  <style>
+    @font-face {
+      font-family: "HanziIndo Sans";
+      src: url("../dist/HanziIndoSans-Regular.woff2") format("woff2"),
+           url("../dist/HanziIndoSans-Regular.ttf") format("truetype");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 24px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      padding: 14px 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+    .controls label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+    .controls input[type="range"] { accent-color: var(--accent); }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .canvas-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 32px;
+      min-height: 280px;
+    }
+    #editor {
+      width: 100%;
+      min-height: 220px;
+      border: none;
+      outline: none;
+      resize: vertical;
+      font-family: "HanziIndo Sans", sans-serif;
+      font-size: 48px;
+      line-height: 1.95;
+      color: var(--text);
+      background: transparent;
+      font-feature-settings: "liga" 1, "ccmp" 1;
+    }
+    .mode-char #editor {
+      font-feature-settings: "liga" 0, "ccmp" 0;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-size: 12px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>HanziIndo Sans <span class="badge">v1.000</span></h1>
+      <p class="subtitle">Simplified Chinese sans-serif font with Indonesian translations above every character &amp; word (8,083 chars + 9,739 OpenType word ligatures).</p>
+    </header>
+
+    <div class="controls">
+      <label>
+        Font size:
+        <input id="sizeSlider" type="range" min="24" max="84" value="48" />
+        <strong id="sizeValue">48px</strong>
+      </label>
+      <label>
+        <input id="ligToggle" type="checkbox" checked />
+        Word-level ligatures (<code>liga</code>/<code>ccmp</code>)
+      </label>
+    </div>
+
+    <div class="presets">
+      <button class="preset-btn" data-text="你好，我来自印度尼西亚！&#10;我非常喜欢学习中文和中国文化。">Perkenalan</button>
+      <button class="preset-btn" data-text="今天天气很好，我们一起去公园散步吧。&#10;明天我要坐飞机去北京旅游。">Kehidupan Sehari-hari</button>
+      <button class="preset-btn" data-text="谢谢你的帮助，不客气！&#10;爸爸和妈妈在厨房做晚饭，非常好吃！">Keluarga &amp; Sopan Santun</button>
+      <button class="preset-btn" data-text="人工智能技术发展得非常快。&#10;雅加达和巴厘岛是印尼著名的地方。">Teknologi &amp; Indonesia</button>
+    </div>
+
+    <div class="canvas-box" id="box">
+      <textarea id="editor" spellcheck="false">你好，我来自印度尼西亚！
+我非常喜欢学习中文和中国文化。
+今天天气很好，我们一起去公园散步吧。</textarea>
+    </div>
+  </div>
+
+  <script>
+    const editor = document.getElementById("editor");
+    const sizeSlider = document.getElementById("sizeSlider");
+    const sizeValue = document.getElementById("sizeValue");
+    const ligToggle = document.getElementById("ligToggle");
+    const box = document.getElementById("box");
+
+    sizeSlider.addEventListener("input", () => {
+      editor.style.fontSize = sizeSlider.value + "px";
+      sizeValue.textContent = sizeSlider.value + "px";
+    });
+
+    ligToggle.addEventListener("change", () => {
+      box.classList.toggle("mode-char", !ligToggle.checked);
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        editor.value = btn.dataset.text;
+        editor.focus();
+      });
+    });
+  </script>
+</body>
+</html>

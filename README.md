@@ -1,4 +1,38 @@
-# HanziPinyinID Sans
+# Hanzi Fonts (`hanzi-fonts`)
+
+Open-source Simplified Chinese (`简体中文`) sans-serif OpenType/TrueType fonts with built-in Indonesian translations (and optional Pinyin), derived from **Noto Sans CJK SC**.
+
+---
+
+## 1. HanziIndo Sans (Indonesian Translation on Top)
+
+Displays **Indonesian translations directly above** each Chinese character and multi-character word via OpenType `ccmp` + `liga` word-level ligatures, with a subtle underline bar grouping multi-character words.
+
+![HanziIndo Sans Close-Up](hanzi-indo/previews/closeup.png)
+
+> Open `hanzi-indo/preview.html` in a browser for an interactive live type tester and ligature toggle.
+
+### Included Font Files (`dist/`)
+| File | Weight | Format | Size |
+|------|--------|--------|------|
+| `dist/HanziIndoSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~4.8 MB |
+| `dist/HanziIndoSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~1.6 MB |
+
+### Coverage & Build (`hanzi-indo/`)
+- **8,083** single Simplified Chinese characters with concise Indonesian glosses
+- **9,739** multi-character Chinese words (2–5 characters: HSK 2.0 & 3.0 Levels 1–9 + modern/Indonesian terms) using OpenType `ccmp` + `liga` across `DFLT`, `hani` (`dflt`/`ZHS `), and `latn`
+- Glosses derived from **CC-CIDICT v29** (CC BY-SA 4.0), **ayoMandarin** (CC BY-SA 4.0), **complete-hsk-vocabulary** (MIT), and curated overrides
+- Rebuild after editing `hanzi-indo/data/vocab.json`:
+  ```bash
+  python3 hanzi-indo/build_font.py
+  python3 hanzi-indo/verify_font.py
+  ```
+
+![HanziIndo Sans Specimen Sheet](hanzi-indo/previews/specimen_sheet.png)
+
+---
+
+## 2. HanziPinyinID Sans (Pinyin Above + Indonesian Below)
 
 A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived from Noto Sans CJK SC that renders:
 - **Pinyin with tone marks** centered above each Chinese character
@@ -8,7 +42,7 @@ A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived fro
 
 > Open `preview.html` in any browser for an interactive live type tester, Word vs. Character-by-Character OpenType toggle, and searchable dictionary explorer.
 
-## Included Font Files (`dist/`)
+### Included Font Files (`dist/`)
 
 | File | Weight | Format | Size |
 |------|--------|--------|------|

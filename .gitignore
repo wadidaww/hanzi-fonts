@@ -1,5 +1,10 @@
 # Raw downloaded third-party dictionary sources (regenerated/optional)
 data_sources/
+hanzi-indo/data/cidict_raw
+hanzi-indo/data/cidict_version.json
+hanzi-indo/data/hsk_complete.json
+hanzi-indo/data/ayomandarin_hsk12.json
+hanzi-indo/previews/line_*.png
 
 # Python cache
 __pycache__/
