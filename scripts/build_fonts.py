@@ -56,24 +56,28 @@ NOTO_SC_INDEX = 2  # Noto Sans CJK SC
 
 # Vertical & horizontal typographic constants (UPM = 1000)
 UPM = 1000
-ASCENT = 1360
-DESCENT = -550
+ASCENT = 1320
+DESCENT = -560
 LINE_GAP = 120
 
-PY_SCALE = 0.295
-PY_SCALE_SM = 0.245
-PY_BASELINE_Y = 965
+HANZI_SCALE = 0.78
+HANZI_OFFSET_Y = 35
+CJK_PUNCT_SCALE = 0.82
 
-ID_SCALE = 0.235
-ID_SCALE_SM = 0.205
-ID_BASELINE_Y = -395
+PY_SCALE = 0.365
+PY_SCALE_SM = 0.305
+PY_BASELINE_Y = 855
 
-BAR_Y_BOTTOM = -160
-BAR_Y_TOP = -146  # 14-unit hairline grouping bar for multi-character words
+ID_SCALE = 0.310
+ID_SCALE_SM = 0.260
+ID_BASELINE_Y = -400
 
-SINGLE_CELL_W = 1120
-WORD_SLOT_W = 1080
-WORD_OUTER_PAD = 60
+BAR_Y_BOTTOM = -100
+BAR_Y_TOP = -84  # 16-unit hairline grouping bar for multi-character words
+
+SINGLE_CELL_W = 1180
+WORD_SLOT_W = 1000
+WORD_OUTER_PAD = 90
 
 # Base characters to copy directly into cmap (ASCII + Pinyin + CJK & typographic punctuation)
 BASE_LATIN_CHARS = (
@@ -163,8 +167,13 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
         gname = f"u{cp:04X}"
         if gname in glyphs:
             continue
-        glyphs[gname] = extract_tt_glyph(src_gs, src_gname, scale=1.0)
+        is_cjk_punct = cp >= 0x3000
+        scale = CJK_PUNCT_SCALE if is_cjk_punct else 1.0
+        glyphs[gname] = extract_tt_glyph(src_gs, src_gname, scale=scale)
         adv, lsb = src_hmtx[src_gname]
+        if is_cjk_punct:
+            adv = int(round(adv * scale))
+            lsb = int(round(lsb * scale))
         # Give space slightly wider visual rhythm to pair nicely with annotated Hanzi
         if cp == 0x20:
             adv = 300
@@ -241,7 +250,9 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
             cur_x += adv_map.get(ch, 0) + tracking
         return comps
 
-    # 4. Extract raw base Hanzi simple glyphs (hz.uXXXX)
+    # 4. Extract scaled base Hanzi simple glyphs (hz.uXXXX)
+    hanzi_w = int(round(1000 * HANZI_SCALE))
+    hanzi_half_w = hanzi_w / 2.0
     valid_hanzi = set()
     for ch in sorted(chars_dict.keys()):
         cp = ord(ch)
@@ -249,8 +260,8 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
             continue
         src_gname = src_cmap[cp]
         hz_name = f"hz.u{cp:04X}"
-        glyphs[hz_name] = extract_tt_glyph(src_gs, src_gname, scale=1.0)
-        metrics[hz_name] = (1000, 0)
+        glyphs[hz_name] = extract_tt_glyph(src_gs, src_gname, scale=HANZI_SCALE)
+        metrics[hz_name] = (hanzi_w, 0)
         valid_hanzi.add(ch)
 
     print(f"  Extracted {len(valid_hanzi)} base Hanzi glyphs in {time.time() - t0:.1f}s")
@@ -281,12 +292,12 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
                 id_w_sm = measure_text(id_text, id_sm_adv, tracking=2)
                 id_prefix, id_map, id_track = "idsm", id_sm_adv, 2
                 if id_w_sm > SINGLE_CELL_W - 70:
-                    cell_w = int(id_w_sm + 100)
+                    cell_w = int(id_w_sm + 110)
 
         center_x = cell_w / 2.0
-        hz_x = int(round(center_x - 500))  # center 1000-unit Hanzi
+        hz_x = int(round(center_x - hanzi_half_w))
 
-        comps = [(f"hz.u{cp:04X}", hz_x, 0)]
+        comps = [(f"hz.u{cp:04X}", hz_x, HANZI_OFFSET_Y)]
         if py_text:
             comps.extend(
                 layout_text_components(py_text, py_prefix, py_map, center_x, PY_BASELINE_Y, py_track)
@@ -330,7 +341,7 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
         id_text = info.get(gloss_key, "")
 
         base_w = n * WORD_SLOT_W + 2 * WORD_OUTER_PAD
-        # Check Indonesian word translation width
+        # Check word translation width
         id_w = measure_text(id_text, id_adv, tracking=4)
         if id_w <= base_w - 100:
             id_prefix, id_map, id_track = "id", id_adv, 4
@@ -338,7 +349,7 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
         else:
             id_w_sm = measure_text(id_text, id_sm_adv, tracking=2)
             id_prefix, id_map, id_track = "idsm", id_sm_adv, 2
-            total_w = max(base_w, int(id_w_sm + 120))
+            total_w = max(base_w, int(id_w_sm + 130))
 
         # Center the N Hanzi slots inside total_w
         slots_total_w = n * WORD_SLOT_W
@@ -348,8 +359,8 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
         for i, ch in enumerate(word):
             cp = ord(ch)
             slot_cx = slots_start_x + i * WORD_SLOT_W + WORD_SLOT_W / 2.0
-            hz_x = int(round(slot_cx - 500))
-            comps.append((f"hz.u{cp:04X}", hz_x, 0))
+            hz_x = int(round(slot_cx - hanzi_half_w))
+            comps.append((f"hz.u{cp:04X}", hz_x, HANZI_OFFSET_Y))
 
             py_text = py_list[i]
             if py_text:
@@ -364,13 +375,13 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
                     )
 
         # Subtle word-group bar spanning under the Hanzi word
-        bar_span = int(slots_total_w - 140)
+        bar_span = int(slots_total_w - 120)
         bname = get_bar_glyph(bar_span)
         actual_bar_w = metrics[bname][0]
         bar_x = int(round((total_w - actual_bar_w) / 2.0))
         comps.append((bname, bar_x, 0))
 
-        # Centered Indonesian word translation below the bar
+        # Centered translation below the bar
         if id_text:
             comps.extend(
                 layout_text_components(
