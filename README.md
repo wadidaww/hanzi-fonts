@@ -89,6 +89,18 @@ A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived fro
 
 ---
 
+## 4. Google Chrome Extension (`chrome-extension/`)
+
+Replace fonts on any website live with any of the 5 bundled Hanzi fonts (no OS install required), any installed system font, or your own uploaded `.ttf` / `.otf` / `.woff` / `.woff2` files.
+
+- **Features**: Global or per-site overrides, **All Website Text** vs. **Chinese Only (`CJK` `unicode-range`)** mode, live Word Ligatures (`liga`/`calt`) toggle, icon-font preservation (Material Icons, FontAwesome, SVG, KaTeX), Line Height & Font Size Boost sliders, Shadow DOM support, and a live preview inside the popup.
+- **Quick Install (Chrome / Edge / Brave / Arc)**:
+  1. Open `chrome://extensions` and enable **Developer mode**.
+  2. Click **Load unpacked** and select the `chrome-extension/` folder (or download and extract `dist/hanzi-font-replacer-chrome-extension.zip`).
+  3. See [`chrome-extension/README.md`](chrome-extension/README.md) for full details.
+
+---
+
 ## Installation
 
 ### Desktop (Windows / macOS / Linux)
