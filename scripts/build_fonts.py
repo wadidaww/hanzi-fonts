@@ -54,29 +54,36 @@ NOTO_REGULAR = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 NOTO_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 NOTO_SC_INDEX = 2  # Noto Sans CJK SC
 
+# Lighter weights specifically for sleeker/thinner Chinese character strokes
+NOTO_HANZI_LIGHT = os.path.join(BASE_DIR, "data_sources", "NotoSansCJKsc-Light.otf")
+NOTO_HANZI_MEDIUM = os.path.join(BASE_DIR, "data_sources", "NotoSansCJKsc-Medium.otf")
+
 # Vertical & horizontal typographic constants (UPM = 1000)
+# Bottom translation is lifted well above typical browser clip bounds (-216 lowest descender)
+# while DESCENT = -440 guarantees a generous 224-unit bottom safety margin.
 UPM = 1000
-ASCENT = 1320
-DESCENT = -560
+ASCENT = 1440
+DESCENT = -440
 LINE_GAP = 120
 
-HANZI_SCALE = 0.78
-HANZI_OFFSET_Y = 35
-CJK_PUNCT_SCALE = 0.82
+HANZI_SCALE = 0.72
+HANZI_OFFSET_Y = 240
+CJK_PUNCT_SCALE = 0.76
+CJK_PUNCT_OFFSET_Y = 175
 
-PY_SCALE = 0.365
-PY_SCALE_SM = 0.305
-PY_BASELINE_Y = 855
+PY_SCALE = 0.355
+PY_SCALE_SM = 0.300
+PY_BASELINE_Y = 990
 
-ID_SCALE = 0.310
+ID_SCALE = 0.305
 ID_SCALE_SM = 0.260
-ID_BASELINE_Y = -400
+ID_BASELINE_Y = -140
 
-BAR_Y_BOTTOM = -100
-BAR_Y_TOP = -84  # 16-unit hairline grouping bar for multi-character words
+BAR_Y_BOTTOM = 122
+BAR_Y_TOP = 134  # 12-unit hairline grouping bar for multi-character words
 
-SINGLE_CELL_W = 1180
-WORD_SLOT_W = 1000
+SINGLE_CELL_W = 1160
+WORD_SLOT_W = 960
 WORD_OUTER_PAD = 90
 
 # Base characters to copy directly into cmap (ASCII + Pinyin + CJK & typographic punctuation)
@@ -87,12 +94,12 @@ BASE_LATIN_CHARS = (
 )
 
 
-def extract_tt_glyph(src_glyph_set, gname: str, scale: float = 1.0) -> Glyph:
-    """Convert a CFF glyph to a TrueType quadratic Glyph, optionally scaled."""
+def extract_tt_glyph(src_glyph_set, gname: str, scale: float = 1.0, dy: int = 0) -> Glyph:
+    """Convert a CFF glyph to a TrueType quadratic Glyph, optionally scaled and shifted."""
     tt_pen = TTGlyphPen(None)
     cu2qu_pen = Cu2QuPen(tt_pen, max_err=1.0, reverse_direction=True)
-    if scale != 1.0:
-        t_pen = TransformPen(cu2qu_pen, (scale, 0, 0, scale, 0, 0))
+    if scale != 1.0 or dy != 0:
+        t_pen = TransformPen(cu2qu_pen, (scale, 0, 0, scale, 0, dy))
         src_glyph_set[gname].draw(t_pen)
     else:
         src_glyph_set[gname].draw(cu2qu_pen)
@@ -125,16 +132,26 @@ def make_composite(components_spec: list[tuple[str, int, int]]) -> Glyph:
     return g
 
 
-def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
+def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary: dict, cfg: dict):
     t0 = time.time()
     is_bold = style == "Bold"
     gloss_key = cfg["gloss_key"]
     print(f"\n=== Building {cfg['family_name']} {style} ===")
 
-    src_font = TTFont(ttc_path, fontNumber=NOTO_SC_INDEX)
+    src_font = TTFont(latin_ttc_path, fontNumber=NOTO_SC_INDEX)
     src_gs = src_font.getGlyphSet()
     src_cmap = src_font.getBestCmap()
     src_hmtx = src_font["hmtx"]
+
+    # Load lighter CJK weight for sleeker/thinner Chinese character outlines
+    if os.path.exists(hanzi_otf_path):
+        hz_font = TTFont(hanzi_otf_path)
+        hz_gs = hz_font.getGlyphSet()
+        hz_cmap = hz_font.getBestCmap()
+        print(f"  Using thinner Hanzi weight: {os.path.basename(hanzi_otf_path)}")
+    else:
+        hz_gs = src_gs
+        hz_cmap = src_cmap
 
     chars_dict = dictionary["chars"]
     words_dict = dictionary["words"]
@@ -169,7 +186,8 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
             continue
         is_cjk_punct = cp >= 0x3000
         scale = CJK_PUNCT_SCALE if is_cjk_punct else 1.0
-        glyphs[gname] = extract_tt_glyph(src_gs, src_gname, scale=scale)
+        dy = CJK_PUNCT_OFFSET_Y if is_cjk_punct else 0
+        glyphs[gname] = extract_tt_glyph(src_gs, src_gname, scale=scale, dy=dy)
         adv, lsb = src_hmtx[src_gname]
         if is_cjk_punct:
             adv = int(round(adv * scale))
@@ -250,17 +268,21 @@ def build_font(style: str, ttc_path: str, dictionary: dict, cfg: dict):
             cur_x += adv_map.get(ch, 0) + tracking
         return comps
 
-    # 4. Extract scaled base Hanzi simple glyphs (hz.uXXXX)
+    # 4. Extract scaled base Hanzi simple glyphs (hz.uXXXX) from thinner weight
     hanzi_w = int(round(1000 * HANZI_SCALE))
     hanzi_half_w = hanzi_w / 2.0
     valid_hanzi = set()
     for ch in sorted(chars_dict.keys()):
         cp = ord(ch)
-        if cp not in src_cmap:
+        if cp in hz_cmap:
+            hz_gname = hz_cmap[cp]
+            g = extract_tt_glyph(hz_gs, hz_gname, scale=HANZI_SCALE)
+        elif cp in src_cmap:
+            g = extract_tt_glyph(src_gs, src_cmap[cp], scale=HANZI_SCALE)
+        else:
             continue
-        src_gname = src_cmap[cp]
         hz_name = f"hz.u{cp:04X}"
-        glyphs[hz_name] = extract_tt_glyph(src_gs, src_gname, scale=HANZI_SCALE)
+        glyphs[hz_name] = g
         metrics[hz_name] = (hanzi_w, 0)
         valid_hanzi.add(ch)
 
@@ -507,8 +529,8 @@ def main():
     for lang in langs:
         cfg = LANG_CONFIGS[lang]
         dictionary = json.load(open(cfg["dict_path"], encoding="utf-8"))
-        build_font("Regular", NOTO_REGULAR, dictionary, cfg)
-        build_font("Bold", NOTO_BOLD, dictionary, cfg)
+        build_font("Regular", NOTO_REGULAR, NOTO_HANZI_LIGHT, dictionary, cfg)
+        build_font("Bold", NOTO_BOLD, NOTO_HANZI_MEDIUM, dictionary, cfg)
     print("\nAll requested fonts built successfully!")
 
 
