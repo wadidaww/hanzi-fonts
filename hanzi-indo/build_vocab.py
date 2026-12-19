@@ -18,11 +18,27 @@ Outputs:
 """
 
 import json
+import os
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 DATA_DIR = Path(__file__).parent / "data"
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from cjk_coverage import (
+    ALL_BASIC_CJK_CHARS,
+    CEDICT_PATH,
+    build_en_to_id_lexicon,
+    extract_referenced_han_targets,
+    is_han_word,
+    load_cedict_like,
+    load_unihan_data,
+)
+from build_dictionary_en import clean_en_gloss
 
 # ---------------------------------------------------------------------------
 # Tier 1: Hand-curated ultra-clean Indonesian glosses for top chars & phrases
@@ -847,6 +863,121 @@ CHAR_OVERRIDES = {
     "仙": "dewa",
     "魔": "iblis",
     "圣": "suci",
+    "〇": "nol",
+    "赵": "Zhao",
+    "趙": "Zhao",
+    "吴": "Wu",
+    "吳": "Wu",
+    "郑": "Zheng",
+    "鄭": "Zheng",
+    "尴": "canggung",
+    "尷": "canggung",
+    "尬": "canggung",
+    "柠": "lemon",
+    "檸": "lemon",
+    "檬": "lemon",
+    "莓": "beri",
+    "蝴": "kupu-kupu",
+    "蝶": "kupu-kupu",
+    "琴": "kecapi",
+    "赔": "ganti rugi",
+    "賠": "ganti rugi",
+    "姻": "nikah",
+    "媳": "menantu",
+    "粽": "bakcang",
+    "艘": "kapal",
+    "侥": "untung",
+    "僥": "untung",
+    "剂": "dosis",
+    "劑": "dosis",
+    "卦": "trigram",
+    "叮": "sengat",
+    "叼": "gigit",
+    "咕": "gumam",
+    "岭": "pegunungan",
+    "嶺": "pegunungan",
+    "峙": "menjulang",
+    "溯": "hulu",
+    "矣": "(partikel)",
+    "粕": "ampas",
+    "袱": "bungkus",
+    "辐": "jeruji",
+    "輻": "jeruji",
+    "霞": "senja",
+    "驮": "angkut",
+    "馱": "angkut",
+    # Core Traditional Chinese overrides
+    "個": "buah",
+    "們": "(jamak)",
+    "嗎": "(tanya?)",
+    "過": "pernah",
+    "著": "sedang",
+    "這": "ini",
+    "哪": "mana",
+    "誰": "siapa",
+    "麼": "apa",
+    "幾": "berapa",
+    "兩": "dua",
+    "萬": "10 ribu",
+    "億": "100 juta",
+    "還": "masih",
+    "從": "dari",
+    "對": "benar",
+    "為": "untuk",
+    "會": "bisa",
+    "讓": "biarkan",
+    "請": "silakan",
+    "問": "tanya",
+    "謝": "terima",
+    "愛": "cinta",
+    "聽": "dengar",
+    "說": "bicara",
+    "講": "cerita",
+    "讀": "baca",
+    "寫": "tulis",
+    "學": "belajar",
+    "習": "latih",
+    "買": "beli",
+    "賣": "jual",
+    "開": "buka",
+    "關": "tutup",
+    "長": "panjang",
+    "樂": "gembira",
+    "國": "negara",
+    "語": "bahasa",
+    "漢": "Han",
+    "書": "buku",
+    "車": "mobil",
+    "門": "pintu",
+    "電": "listrik",
+    "腦": "otak",
+    "體": "tubuh",
+    "臺": "panggung",
+    "灣": "teluk",
+    "點": "jam",
+    "時": "waktu",
+    "間": "ruang",
+    "見": "bertemu",
+    "東": "timur",
+    "風": "angin",
+    "雲": "awan",
+    "馬": "kuda",
+    "鳥": "burung",
+    "魚": "ikan",
+    "雞": "ayam",
+    "龍": "naga",
+    "錢": "uang",
+    "飯": "nasi",
+    "麵": "mi",
+    "館": "gedung",
+    "圖": "gambar",
+    "園": "taman",
+    "處": "tempat",
+    "應": "harus",
+    "當": "jadi",
+    "發": "kirim",
+    "乾": "kering",
+    "難": "sulit",
 }
 
 WORD_OVERRIDES = {
@@ -1423,7 +1554,7 @@ VALID_GLOSS_RE = re.compile(r"^[A-Za-z0-9\s\-/.,?!'()&+%:]+$")
 
 
 def is_pure_cjk(s: str) -> bool:
-    return bool(s) and all("\u4e00" <= c <= "\u9fff" for c in s)
+    return is_han_word(s)
 
 
 def normalize_ascii(text: str) -> str:
@@ -1562,9 +1693,27 @@ def pick_best_from_cidict(entries, target_pinyins, char_len: int) -> str:
     return ""
 
 
+def extract_proper_fallback(entries: list[tuple[str, list[str]]], max_len: int = 13) -> str:
+    """Fallback for characters whose only CC-CIDICT entry is a surname or place name."""
+    for _py, defs in entries:
+        for d in defs:
+            m = re.match(r"^(?:marga|nama marga)\s+([A-Z][A-Za-z'-]{1,10})\b", d.strip(), flags=re.IGNORECASE)
+            if m and len(m.group(1)) <= max_len:
+                return m.group(1)
+            m2 = re.match(r"^(?:Kotamadya|Provinsi|Kota|Pulau|Negara)\s+([A-Z][A-Za-z'-]{1,11})\b", d.strip())
+            if m2 and len(m2.group(1)) <= max_len:
+                return m2.group(1)
+            m3 = re.match(r"^([A-Z][A-Za-z'-]{1,10}),\s+(?:sebuah|salah satu)\b", d.strip())
+            if m3 and len(m3.group(1)) <= max_len:
+                return m3.group(1)
+    return ""
+
+
 def main():
-    # 1. Load CC-CIDICT
+    # 1. Load CC-CIDICT (indexing BOTH Simplified AND Traditional headwords!)
     cidict = defaultdict(list)
+    simp_to_trads = defaultdict(list)
+    char_pairs = defaultdict(list)
     line_re = re.compile(r"^(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+/(.+)/\s*$")
     with open(DATA_DIR / "cidict_raw", encoding="utf-8") as f:
         for line in f:
@@ -1572,8 +1721,45 @@ def main():
                 continue
             m = line_re.match(line)
             if m:
-                trad, simp, py, defs = m.groups()
-                cidict[simp].append((py, defs.split("/")))
+                trad, simp, py, defs_raw = m.groups()
+                defs = defs_raw.split("/")
+                if is_pure_cjk(simp):
+                    cidict[simp].append((py, defs))
+                if trad != simp and is_pure_cjk(trad):
+                    cidict[trad].append((py, defs))
+                    if is_pure_cjk(simp) and trad not in simp_to_trads[simp]:
+                        simp_to_trads[simp].append(trad)
+                    if len(trad) == 1 and len(simp) == 1:
+                        if simp not in char_pairs[trad]:
+                            char_pairs[trad].append(simp)
+                        if trad not in char_pairs[simp]:
+                            char_pairs[simp].append(trad)
+
+    # Also load Unihan & CC-CEDICT for bilingual Unihan fallback and variant links
+    _unihan_py, unihan_defs, unihan_vars = load_unihan_data()
+    cedict_hw, cedict_s2t, cedict_cp = load_cedict_like(CEDICT_PATH)
+    cidict_hw, _, _ = load_cedict_like(str(DATA_DIR / "cidict_raw"))
+    for k, vlist in cedict_s2t.items():
+        for tv in vlist:
+            if tv not in simp_to_trads[k]:
+                simp_to_trads[k].append(tv)
+
+    def _clean_id_adapter(raw_d: str, max_len: int = 13, is_single: bool = True):
+        return clean_single_gloss(raw_d, max_len=max_len) or None
+
+    en_to_id = build_en_to_id_lexicon(cedict_hw, cidict_hw, clean_en_gloss, _clean_id_adapter)
+
+    merged_vars: dict[str, list[str]] = {}
+    for ch in ALL_BASIC_CJK_CHARS:
+        vlist = list(char_pairs.get(ch, []))
+        for cv in cedict_cp.get(ch, []):
+            if cv not in vlist:
+                vlist.append(cv)
+        for uv in unihan_vars.get(ch, []):
+            if uv not in vlist:
+                vlist.append(uv)
+        if vlist:
+            merged_vars[ch] = vlist
 
     # 2. Load HSK complete (for frequency + primary pinyin + curated multi-char word list)
     with open(DATA_DIR / "hsk_complete.json", encoding="utf-8") as f:
@@ -1590,8 +1776,14 @@ def main():
             num = form.get("transcriptions", {}).get("numeric", "")
             if num:
                 hsk_pinyins[w].append(num)
+            trad_f = form.get("traditional", "")
+            if trad_f and trad_f != w and is_pure_cjk(trad_f):
+                if trad_f not in simp_to_trads[w]:
+                    simp_to_trads[w].append(trad_f)
+                if num:
+                    hsk_pinyins[trad_f].append(num)
 
-    # 3. Load ayoMandarin HSK 1-2 Indonesian
+    # 3. Load ayoMandarin HSK 1-2 Indonesian + LearnChinese HSK 3.0 Indonesian
     ayo_map = {}
     with open(DATA_DIR / "ayomandarin_hsk12.json", encoding="utf-8") as f:
         ayo_data = json.load(f)
@@ -1601,59 +1793,88 @@ def main():
         if w and indo:
             ayo_map[w] = indo
 
-    # 4. Build single-character dictionary
-    # Include: all CHAR_OVERRIDES + all HSK single chars + all constituent chars of HSK words + top CC-CIDICT single chars
-    chars = {}
+    lc_chars_path = SCRIPTS_DIR.parent / "data_sources" / "lc_chars.json"
+    lc_chars_map = {}
+    if lc_chars_path.exists():
+        lc_chars_raw = json.load(open(lc_chars_path, encoding="utf-8"))
+        for k, info in lc_chars_raw.items():
+            if is_pure_cjk(k) and len(k) == 1 and info.get("arti"):
+                lc_chars_map[k] = info["arti"]
 
-    # Collect every CJK character that appears in any HSK word or override
-    required_chars = set(CHAR_OVERRIDES.keys())
-    for w in WORD_OVERRIDES:
-        for c in w:
-            if is_pure_cjk(c):
-                required_chars.add(c)
-    for item in hsk_list:
-        for c in item["simplified"]:
-            if is_pure_cjk(c):
-                required_chars.add(c)
+    # 4. Build single-character dictionary across ALL 20,992 Basic CJK characters (+ 〇)
+    chars: dict[str, str] = {}
 
-    # All candidate single chars from CC-CIDICT
-    all_single_chars = set(required_chars) | {
-        k for k in cidict.keys() if len(k) == 1 and is_pure_cjk(k)
-    }
-
-    for ch in sorted(all_single_chars):
+    for ch in ALL_BASIC_CJK_CHARS:
         if ch in CHAR_OVERRIDES:
             chars[ch] = CHAR_OVERRIDES[ch]
             continue
 
-        # Try ayoMandarin first for HSK 1-2 single chars
         gloss = ""
         if ch in ayo_map:
             gloss = clean_single_gloss(ayo_map[ch], max_len=13)
-
-        # Fallback to CC-CIDICT
+        if not gloss and ch in lc_chars_map:
+            gloss = clean_single_gloss(lc_chars_map[ch], max_len=13)
         if not gloss and ch in cidict:
             gloss = pick_best_from_cidict(cidict[ch], hsk_pinyins.get(ch, []), char_len=1)
+        # Bound-morpheme / cross-reference compound resolution ("digunakan dalam 柠檬", "lihat 尴尬")
+        if not gloss and ch in cidict:
+            all_defs = [d for _py, ds in cidict[ch] for d in ds]
+            for ref_w in extract_referenced_han_targets(all_defs, ch):
+                if ref_w in cidict:
+                    gloss = pick_best_from_cidict(cidict[ref_w], hsk_pinyins.get(ref_w, []), char_len=1)
+                    if gloss:
+                        break
+        # Parallel CEDICT<->CIDICT bilingual translation of Unihan kDefinition
+        if not gloss and ch in unihan_defs:
+            en_g = clean_en_gloss(unihan_defs[ch], max_len=14, is_single=True)
+            if en_g and en_g.lower() in en_to_id:
+                gloss = en_to_id[en_g.lower()]
+        # Surname / proper place fallback ("marga Wu" -> "Wu")
+        if not gloss and ch in cidict:
+            gloss = extract_proper_fallback(cidict[ch], max_len=13)
 
         if gloss:
             chars[ch] = gloss
 
-    # 5. Build multi-character word dictionary (for OpenType GSUB ligatures)
-    # Candidate pool: WORD_OVERRIDES + all pure-CJK HSK 2.0/3.0 words (len 2..4)
-    words = {}
+    # Inherit across Simplified <-> Traditional / Unihan variants
+    for _pass in range(2):
+        inherited = 0
+        for ch in ALL_BASIC_CJK_CHARS:
+            if ch in chars:
+                continue
+            for vch in merged_vars.get(ch, []):
+                if vch in chars:
+                    chars[ch] = chars[vch]
+                    inherited += 1
+                    break
+        if inherited == 0:
+            break
 
-    # Blacklist overly-greedy 2-char combos that can hijack normal sentence parsing
-    # (e.g. ending in 的 unless lexicalized, or starting with 了/着/吗/呢/吧)
-    BAD_STARTS = set("的了着吗呢吧啊呀嘛啦")
+    # 5. Build multi-character word dictionary (Simplified + Traditional OpenType GSUB ligatures)
+    words: dict[str, str] = {}
+
+    BAD_STARTS = set("的了着吗呢吧啊呀嘛啦嗎")
     ALLOWED_ENDING_DE = {"好的", "是的", "真的", "别的", "有的", "目的", "的确", "似的"}
     BLACKLIST_WORDS = {"很好", "不好", "非常好", "太好"}
 
-    # First add all curated overrides
-    for w, g in WORD_OVERRIDES.items():
-        if 2 <= len(w) <= 5 and is_pure_cjk(w) and w not in BLACKLIST_WORDS:
-            words[w] = g
+    def add_word_and_trad(w_simp: str, g: str):
+        if 2 <= len(w_simp) <= 5 and is_pure_cjk(w_simp) and w_simp not in BLACKLIST_WORDS:
+            if w_simp not in words:
+                words[w_simp] = g
+            for w_trad in simp_to_trads.get(w_simp, []):
+                if (
+                    w_trad != w_simp
+                    and len(w_trad) == len(w_simp)
+                    and is_pure_cjk(w_trad)
+                    and w_trad not in words
+                    and w_trad not in BLACKLIST_WORDS
+                ):
+                    words[w_trad] = g
 
-    # Sort HSK words by priority (new-1..new-6, old-1..old-6, new-7..9, then frequency)
+    # First add all curated overrides (+ Traditional counterparts)
+    for w, g in WORD_OVERRIDES.items():
+        add_word_and_trad(w, g)
+
     def hsk_priority(w):
         lvls = hsk_levels.get(w, [])
         min_l = 99
@@ -1678,7 +1899,6 @@ def main():
             continue
         if w.endswith("的") and w not in ALLOWED_ENDING_DE:
             continue
-        # Ensure all constituent chars will have base glyphs (they are in Noto Sans CJK SC)
         max_len = 19 if len(w) == 2 else 25
 
         gloss = ""
@@ -1688,17 +1908,16 @@ def main():
             gloss = pick_best_from_cidict(cidict[w], hsk_pinyins.get(w, []), char_len=len(w))
 
         if gloss:
-            words[w] = gloss
+            add_word_and_trad(w, gloss)
 
-    # Ensure every character appearing inside `words` has an entry in `chars` (even if fallback)
+    # Ensure every character appearing inside `words` has an entry in `chars` if possible
     missing_constituents = set()
     for w in words:
         for ch in w:
             if ch not in chars:
                 missing_constituents.add(ch)
                 if ch in cidict:
-                    # Try extra-relaxed extraction
-                    for py, defs in cidict[ch]:
+                    for _py, defs in cidict[ch]:
                         for d in defs:
                             g = clean_single_gloss(d, max_len=20)
                             if g:
@@ -1707,7 +1926,6 @@ def main():
                         if ch in chars:
                             break
 
-    # Summary stats
     by_len = defaultdict(int)
     for w in words:
         by_len[len(w)] += 1
@@ -1715,10 +1933,13 @@ def main():
     out = {
         "meta": {
             "name": "HanziIndo Vocabulary Dataset",
+            "unicode_range": "U+4E00..U+9FFF (+ U+3007)",
+            "basic_cjk_font_coverage": 20992,
             "sources": [
-                "CC-CIDICT v29 (CC BY-SA 4.0, cidict.org)",
+                "CC-CIDICT v1.29 (CC BY-SA 4.0, cidict.org)",
                 "ayoMandarin HSK 3.0 ID (CC BY-SA 4.0)",
                 "complete-hsk-vocabulary (MIT)",
+                "Unicode Unihan Database (Unicode License)",
                 "HanziIndo Curated Core Overrides",
             ],
             "char_count": len(chars),
@@ -1739,18 +1960,11 @@ def main():
     print(f"  Word length breakdown:                   {dict(sorted(by_len.items()))}")
     print(f"  Unannotated constituent chars:           {len([c for c in missing_constituents if c not in chars])}")
 
-    # Test greedy longest-match segmentation on real sample sentences!
     test_sentences = [
         "你好，我来自印度尼西亚！",
-        "我非常喜欢学习中文和中国文化。",
-        "今天天气很好，我们一起去公园散步吧。",
-        "谢谢你的帮助，不客气！",
-        "明天我要坐飞机去北京旅游。",
-        "人工智能技术发展得非常快。",
-        "请问去火车站怎么走？",
-        "爸爸和妈妈在厨房做晚饭，非常好吃！",
-        "虽然学习汉字有点困难，但是很有意思。",
-        "雅加达和巴厘岛是印尼著名的地方。",
+        "你好，我來自印度尼西亞！我非常喜歡學習中文和電腦科學。",
+        "臺灣、香港、新加坡和雅加達都是著名的地方。",
+        "赵钱孙李，周吴郑王；柠檬草莓，蝴蝶尴尬。",
     ]
 
     print("\n=== SAMPLE SENTENCE PREVIEW (Simulated GSUB Longest-Match) ===")

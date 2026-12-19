@@ -15,7 +15,7 @@
       weight: 400,
       isAnnotatedHanzi: true,
       supportsLigatures: true,
-      description: "Pinyin on top + Indonesian translation below (HSK 1-3 100%, 2,794 words)",
+      description: "Pinyin on top + Indonesian below (all 20,992 CJK chars, Simpl. & Trad., 6,826 words)",
     },
     {
       id: "hanzipinyin-id-bold",
@@ -28,7 +28,7 @@
       weight: 700,
       isAnnotatedHanzi: true,
       supportsLigatures: true,
-      description: "Bold weight — Pinyin on top + Indonesian translation below",
+      description: "Bold weight — Pinyin on top + Indonesian below (all 20,992 CJK chars, Simpl. & Trad.)",
     },
     {
       id: "hanzipinyin-en-regular",
@@ -41,7 +41,7 @@
       weight: 400,
       isAnnotatedHanzi: true,
       supportsLigatures: true,
-      description: "Pinyin on top + English translation below (98.2% HSK 1-6, 2,744 words)",
+      description: "Pinyin on top + English below (all 20,992 CJK chars, Simpl. & Trad., 6,796 words)",
     },
     {
       id: "hanzipinyin-en-bold",
@@ -54,7 +54,7 @@
       weight: 700,
       isAnnotatedHanzi: true,
       supportsLigatures: true,
-      description: "Bold weight — Pinyin on top + English translation below",
+      description: "Bold weight — Pinyin on top + English below (all 20,992 CJK chars, Simpl. & Trad.)",
     },
     {
       id: "hanziindo-regular",
@@ -67,7 +67,7 @@
       weight: 400,
       isAnnotatedHanzi: true,
       supportsLigatures: true,
-      description: "Indonesian translation directly above each Hanzi/word (8,083 chars, 9,739 words)",
+      description: "Indonesian translation above each Hanzi/word (all 20,992 CJK chars, 14,132 glosses, 15,748 words)",
     },
   ];
 
