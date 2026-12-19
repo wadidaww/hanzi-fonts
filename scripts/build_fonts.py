@@ -20,16 +20,19 @@ import argparse
 import json
 import os
 import time
+from collections import defaultdict
 from fontTools.fontBuilder import FontBuilder
-from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from fontTools.otlLib.builder import buildLigatureSubstSubtable
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
 
-BASE_DIR = "/home/antigravity/chinese-pinyin-id-fonts"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST_DIR = os.path.join(BASE_DIR, "dist")
+DATA_SOURCES_DIR = os.path.join(BASE_DIR, "data_sources")
 
 LANG_CONFIGS = {
     "id": {
@@ -54,9 +57,17 @@ NOTO_REGULAR = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 NOTO_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 NOTO_SC_INDEX = 2  # Noto Sans CJK SC
 
-# Lighter weights specifically for sleeker/thinner Chinese character strokes
-NOTO_HANZI_LIGHT = os.path.join(BASE_DIR, "data_sources", "NotoSansCJKsc-Light.otf")
-NOTO_HANZI_MEDIUM = os.path.join(BASE_DIR, "data_sources", "NotoSansCJKsc-Medium.otf")
+# Source Han Sans SC v2.005 (covers all 20,992/20,992 Basic CJK U+4E00..U+9FFF + U+3007)
+SHS_REGULAR = os.path.join(DATA_SOURCES_DIR, "SourceHanSansSC-Regular.otf")
+SHS_BOLD = os.path.join(DATA_SOURCES_DIR, "SourceHanSansSC-Bold.otf")
+HANZI_LIGHT_CANDIDATES = [
+    os.path.join(DATA_SOURCES_DIR, "SourceHanSansSC-Light.otf"),
+    os.path.join(DATA_SOURCES_DIR, "NotoSansCJKsc-Light.otf"),
+]
+HANZI_MEDIUM_CANDIDATES = [
+    os.path.join(DATA_SOURCES_DIR, "SourceHanSansSC-Medium.otf"),
+    os.path.join(DATA_SOURCES_DIR, "NotoSansCJKsc-Medium.otf"),
+]
 
 # Vertical & horizontal typographic constants (UPM = 1000)
 # Bottom translation is lifted well above typical browser clip bounds (-216 lowest descender)
@@ -132,19 +143,125 @@ def make_composite(components_spec: list[tuple[str, int, int]]) -> Glyph:
     return g
 
 
-def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary: dict, cfg: dict):
+def build_gsub_table(ligatures_by_first: dict[str, list[tuple[list[str], str]]]):
+    """
+    Build an OpenType GSUB table with word-level LigatureSubst subtables chunked
+    safely below 64KB and wrapped in ExtensionSubst (Type 7 -> Type 4),
+    registered under `liga` and `calt` across DFLT, hani (dflt, ZHH, ZHS, ZHT), and latn.
+    """
+    subtables = []
+    cur_mapping = {}
+    cur_count = 0
+    MAX_PER_SUBTABLE = 1400
+
+    for first_g in sorted(ligatures_by_first.keys()):
+        entries = ligatures_by_first[first_g]
+        entries_sorted = sorted(entries, key=lambda x: (-len(x[0]), x[0]))
+        if cur_count > 0 and cur_count + len(entries_sorted) > MAX_PER_SUBTABLE:
+            subtables.append(buildLigatureSubstSubtable(cur_mapping))
+            cur_mapping = {}
+            cur_count = 0
+        for comps, lig_g in entries_sorted:
+            cur_mapping[(first_g,) + tuple(comps)] = lig_g
+        cur_count += len(entries_sorted)
+
+    if cur_mapping:
+        subtables.append(buildLigatureSubstSubtable(cur_mapping))
+
+    ext_subtables = []
+    for st in subtables:
+        ext = otTables.ExtensionSubst()
+        ext.Format = 1
+        ext.ExtensionLookupType = 4  # LigatureSubst
+        ext.ExtSubTable = st
+        ext_subtables.append(ext)
+
+    lookup = otTables.Lookup()
+    lookup.LookupType = 7  # ExtensionSubst
+    lookup.LookupFlag = 0
+    lookup.SubTable = ext_subtables
+    lookup.SubTableCount = len(ext_subtables)
+
+    lookup_list = otTables.LookupList()
+    lookup_list.Lookup = [lookup]
+    lookup_list.LookupCount = 1
+
+    feat_records = []
+    for tag in ("calt", "liga"):
+        fr = otTables.FeatureRecord()
+        fr.FeatureTag = tag
+        f = otTables.Feature()
+        f.FeatureParams = None
+        f.LookupListIndex = [0]
+        f.LookupCount = 1
+        fr.Feature = f
+        feat_records.append(fr)
+
+    feature_list = otTables.FeatureList()
+    feature_list.FeatureRecord = feat_records
+    feature_list.FeatureCount = len(feat_records)
+
+    def make_langsys():
+        ls = otTables.LangSys()
+        ls.LookupOrder = None
+        ls.ReqFeatureIndex = 0xFFFF
+        ls.FeatureIndex = [0, 1]
+        ls.FeatureCount = 2
+        return ls
+
+    script_records = []
+    for stag in ("DFLT", "hani", "latn"):
+        sr = otTables.ScriptRecord()
+        sr.ScriptTag = stag
+        sc = otTables.Script()
+        sc.DefaultLangSys = make_langsys()
+        if stag == "hani":
+            lang_recs = []
+            for ltag in ("ZHH ", "ZHS ", "ZHT "):
+                lr = otTables.LangSysRecord()
+                lr.LangSysTag = ltag
+                lr.LangSys = make_langsys()
+                lang_recs.append(lr)
+            sc.LangSysRecord = lang_recs
+            sc.LangSysCount = len(lang_recs)
+        else:
+            sc.LangSysRecord = []
+            sc.LangSysCount = 0
+        sr.Script = sc
+        script_records.append(sr)
+
+    script_list = otTables.ScriptList()
+    script_list.ScriptRecord = script_records
+    script_list.ScriptCount = len(script_records)
+
+    gsub_table = otTables.GSUB()
+    gsub_table.Version = 0x00010000
+    gsub_table.ScriptList = script_list
+    gsub_table.FeatureList = feature_list
+    gsub_table.LookupList = lookup_list
+
+    gsub = newTable("GSUB")
+    gsub.table = gsub_table
+    return gsub, len(subtables)
+
+
+def build_font(style: str, latin_font_path: str, hanzi_candidates: list[str], dictionary: dict, cfg: dict):
     t0 = time.time()
     is_bold = style == "Bold"
     gloss_key = cfg["gloss_key"]
     print(f"\n=== Building {cfg['family_name']} {style} ===")
 
-    src_font = TTFont(latin_ttc_path, fontNumber=NOTO_SC_INDEX)
+    if latin_font_path.endswith(".ttc"):
+        src_font = TTFont(latin_font_path, fontNumber=NOTO_SC_INDEX)
+    else:
+        src_font = TTFont(latin_font_path)
     src_gs = src_font.getGlyphSet()
     src_cmap = src_font.getBestCmap()
     src_hmtx = src_font["hmtx"]
 
-    # Load lighter CJK weight for sleeker/thinner Chinese character outlines
-    if os.path.exists(hanzi_otf_path):
+    # Load lighter CJK weight for sleeker/thinner Chinese character outlines (full 20,992 Basic CJK)
+    hanzi_otf_path = next((p for p in hanzi_candidates if os.path.exists(p)), "")
+    if hanzi_otf_path:
         hz_font = TTFont(hanzi_otf_path)
         hz_gs = hz_font.getGlyphSet()
         hz_cmap = hz_font.getBestCmap()
@@ -348,7 +465,7 @@ def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary:
         return bar_cache[qw]
 
     # 7. Build multi-character word composite glyphs & GSUB rules (ordered longest-first!)
-    fea_rules = []
+    ligatures_by_first: dict[str, list[tuple[list[str], str]]] = defaultdict(list)
     word_list = [
         (w, info)
         for w, info in words_dict.items()
@@ -411,16 +528,17 @@ def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary:
                 )
             )
 
-        w_gname = f"w.{idx:04d}"
+        w_gname = f"w.{idx:05d}"
         glyphs[w_gname] = make_composite(comps)
         metrics[w_gname] = (total_w, 0)
 
-        input_seq = " ".join(f"u{ord(c):04X}" for c in word)
-        fea_rules.append(f"    sub {input_seq} by {w_gname};")
+        first_g = f"u{ord(word[0]):04X}"
+        rest_gs = [f"u{ord(c):04X}" for c in word[1:]]
+        ligatures_by_first[first_g].append((rest_gs, w_gname))
 
     print(
         f"  Built {len(valid_hanzi)} char glyphs + {len(word_list)} word ligatures "
-        f"(total {len(glyphs)} glyphs) in {time.time() - t0:.1f}s"
+        f"(total {len(glyphs)} glyphs; TrueType max 65535) in {time.time() - t0:.1f}s"
     )
 
     # 8. Assemble TrueType font using FontBuilder
@@ -453,12 +571,12 @@ def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary:
         {
             "familyName": family_name,
             "styleName": style,
-            "uniqueFontIdentifier": f"1.000;{cfg['uid_tag']};{ps_name}",
+            "uniqueFontIdentifier": f"1.100;{cfg['uid_tag']};{ps_name}",
             "fullName": full_name,
-            "version": "Version 1.000",
+            "version": "Version 1.100",
             "psName": ps_name,
-            "copyright": f"Derived from Noto Sans CJK SC (SIL OFL 1.1). Pinyin & {lang_name} dictionary annotations CC BY-SA 4.0.",
-            "description": f"Simplified Chinese font with Pinyin above each character and {lang_name} word/character translations below.",
+            "copyright": f"Derived from Noto Sans CJK / Source Han Sans SC (SIL OFL 1.1). Pinyin & {lang_name} dictionary annotations CC BY-SA 4.0.",
+            "description": f"Simplified & Traditional Chinese font (full U+4E00-U+9FFF coverage) with Pinyin above each character and {lang_name} word/character translations below.",
         }
     )
 
@@ -475,27 +593,14 @@ def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary:
         sCapHeight=733,
     )
     fb.font["head"].macStyle = 0x0001 if is_bold else 0x0000
-    fb.setupPost()
+    fb.setupPost(formatType=3.0)  # Omit post glyph names to save ~450KB file size
     fb.setupMaxp()
 
-    # 9. Compile OpenType GSUB feature table (liga + calt with useExtension)
-    fea_code = (
-        "languagesystem DFLT dflt;\n"
-        "languagesystem hani dflt;\n"
-        "languagesystem latn dflt;\n\n"
-        "lookup word_ligatures useExtension {\n"
-        + "\n".join(fea_rules)
-        + "\n} word_ligatures;\n\n"
-        "feature liga {\n"
-        "    lookup word_ligatures;\n"
-        "} liga;\n\n"
-        "feature calt {\n"
-        "    lookup word_ligatures;\n"
-        "} calt;\n"
-    )
-
+    # 9. Compile OpenType GSUB feature table (chunked ExtensionSubst liga + calt)
     print("  Compiling OpenType GSUB ligature table...")
-    addOpenTypeFeaturesFromString(fb.font, fea_code)
+    gsub, n_sub = build_gsub_table(ligatures_by_first)
+    fb.font["GSUB"] = gsub
+    print(f"  Attached GSUB across {n_sub} subtables ({len(word_list)} word ligatures)")
 
     os.makedirs(DIST_DIR, exist_ok=True)
     ttf_path = os.path.join(DIST_DIR, f"{ps_name}.ttf")
@@ -505,10 +610,16 @@ def build_font(style: str, latin_ttc_path: str, hanzi_otf_path: str, dictionary:
     ttf_size = os.path.getsize(ttf_path) / (1024 * 1024)
     print(f"  Saved TTF:   {ttf_path} ({ttf_size:.2f} MB)")
 
-    # Also save WOFF2 for fast web embedding
-    woff_font = TTFont(ttf_path)
-    woff_font.flavor = "woff2"
-    woff_font.save(woff2_path)
+    # Also save WOFF2 for fast web embedding (use native C++ woff2_compress if installed for ~30x speedup)
+    import shutil
+    import subprocess
+
+    woff2_bin = shutil.which("woff2_compress")
+    if woff2_bin:
+        subprocess.run([woff2_bin, ttf_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        fb.font.flavor = "woff2"
+        fb.font.save(woff2_path)
     woff_size = os.path.getsize(woff2_path) / (1024 * 1024)
     print(f"  Saved WOFF2: {woff2_path} ({woff_size:.2f} MB) [total {time.time() - t0:.1f}s]")
 
@@ -526,11 +637,14 @@ def main():
     args = parser.parse_args()
     langs = ["id", "en"] if args.lang == "all" else [args.lang]
 
+    reg_base = SHS_REGULAR if os.path.exists(SHS_REGULAR) else NOTO_REGULAR
+    bold_base = SHS_BOLD if os.path.exists(SHS_BOLD) else NOTO_BOLD
+
     for lang in langs:
         cfg = LANG_CONFIGS[lang]
         dictionary = json.load(open(cfg["dict_path"], encoding="utf-8"))
-        build_font("Regular", NOTO_REGULAR, NOTO_HANZI_LIGHT, dictionary, cfg)
-        build_font("Bold", NOTO_BOLD, NOTO_HANZI_MEDIUM, dictionary, cfg)
+        build_font("Regular", reg_base, HANZI_LIGHT_CANDIDATES, dictionary, cfg)
+        build_font("Bold", bold_base, HANZI_MEDIUM_CANDIDATES, dictionary, cfg)
     print("\nAll requested fonts built successfully!")
 
 

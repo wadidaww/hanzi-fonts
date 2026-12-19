@@ -346,11 +346,14 @@ def build_gsub_table(ligatures_by_first: dict[str, list[tuple[list[str], str]]])
         sc = otTables.Script()
         sc.DefaultLangSys = make_langsys()
         if stag == "hani":
-            zhs = otTables.LangSysRecord()
-            zhs.LangSysTag = "ZHS "
-            zhs.LangSys = make_langsys()
-            sc.LangSysRecord = [zhs]
-            sc.LangSysCount = 1
+            lang_recs = []
+            for ltag in ("ZHH ", "ZHS ", "ZHT "):
+                lr = otTables.LangSysRecord()
+                lr.LangSysTag = ltag
+                lr.LangSys = make_langsys()
+                lang_recs.append(lr)
+            sc.LangSysRecord = lang_recs
+            sc.LangSysCount = len(lang_recs)
         else:
             sc.LangSysRecord = []
             sc.LangSysCount = 0
@@ -381,12 +384,17 @@ def main():
         vocab = json.load(f)
     char_glosses: dict[str, str] = vocab["chars"]
     word_glosses: dict[str, str] = vocab["words"]
-    print(f"Loaded vocab: {len(char_glosses)} single chars, {len(word_glosses)} multi-char words")
+    print(f"Loaded vocab: {len(char_glosses)} glossed single chars, {len(word_glosses)} multi-char words")
 
-    # 2. Load source fonts
-    print("Loading Noto Sans CJK SC & Liberation Sans...")
-    noto_ttc = TTCollection(NOTO_CJK_TTC)
-    noto = noto_ttc.fonts[NOTO_SC_INDEX]
+    # 2. Load source fonts (prefer Source Han Sans SC v2.005 for full 20,992/20,992 U+4E00..U+9FFF coverage)
+    shs_reg_path = BASE_DIR.parent / "data_sources" / "SourceHanSansSC-Regular.otf"
+    if shs_reg_path.exists():
+        print(f"Loading {shs_reg_path.name} & Liberation Sans...")
+        noto = TTFont(str(shs_reg_path))
+    else:
+        print("Loading Noto Sans CJK SC & Liberation Sans...")
+        noto_ttc = TTCollection(NOTO_CJK_TTC)
+        noto = noto_ttc.fonts[NOTO_SC_INDEX]
     noto_cmap = noto.getBestCmap()
     noto_gs = noto.getGlyphSet()
     noto_hmtx = noto["hmtx"].metrics
@@ -403,15 +411,14 @@ def main():
     lib_bold_gs = lib_bold.getGlyphSet()
     lib_bold_hmtx = lib_bold["hmtx"].metrics
 
-    # 3. Collect every required Hanzi character (all single chars + all constituent chars of words)
-    all_hanzi = set(char_glosses.keys())
+    # 3. Collect EVERY Basic CJK character (all 20,992 U+4E00..U+9FFF + U+3007 〇) + any vocab chars
+    all_hanzi = {"\u3007"} | {chr(cp) for cp in range(0x4E00, 0xA000)} | set(char_glosses.keys())
     for w in word_glosses:
         for ch in w:
             all_hanzi.add(ch)
-    # Filter to those present in Noto Sans CJK SC
     valid_hanzi = sorted(ch for ch in all_hanzi if ord(ch) in noto_cmap)
     valid_hanzi_set = set(valid_hanzi)
-    print(f"Valid Hanzi in Noto Sans CJK SC: {len(valid_hanzi)}")
+    print(f"Valid Hanzi in base font: {len(valid_hanzi)} (Basic CJK U+4E00..U+9FFF: {sum(1 for cp in range(0x4E00, 0xA000) if chr(cp) in valid_hanzi_set)}/20992)")
 
     # Filter words so all constituent chars exist in valid_hanzi_set
     valid_words = {
@@ -498,37 +505,48 @@ def main():
     glyf_map["wordbar"] = make_rect_glyph(0, BAR_Y0, BAR_UNIT_W, BAR_Y1)
     hmtx_map["wordbar"] = (BAR_UNIT_W, 0)
 
-    # 8. Convert base Hanzi outlines (Noto Sans CJK SC CFF -> TrueType quadratic simple glyphs)
-    print(f"Converting {len(valid_hanzi)} base Hanzi outlines (CFF -> TrueType)...")
+    # 8. Convert base Hanzi outlines & compose single-character mapped glyphs
+    # Characters with a gloss OR used in any multi-char word need a base glyph h_XXXX + composite uXXXX.
+    # Unglossed standalone characters emit uXXXX directly as a centered simple glyph to save ~6,800 glyph slots!
+    chars_in_words = {ch for w in valid_words for ch in w}
+    needs_base = {ch for ch in valid_hanzi if char_glosses.get(ch) or ch in chars_in_words}
+    print(
+        f"Converting {len(valid_hanzi)} Hanzi outlines "
+        f"({len(needs_base)} annotated/word base + {len(valid_hanzi) - len(needs_base)} direct simple)..."
+    )
     t_conv = time.time()
     for idx, ch in enumerate(valid_hanzi):
         cp = ord(ch)
         src_g = noto_cmap[cp]
-        base_name = f"h_{cp:04X}"
-        glyph_order.append(base_name)
-        g = cff_to_tt_glyph(noto_gs, src_g)
-        glyf_map[base_name] = g
-        hmtx_map[base_name] = (1000, noto_hmtx[src_g][1])
-        if (idx + 1) % 2000 == 0:
-            print(f"  converted {idx + 1}/{len(valid_hanzi)} Hanzi ({time.time() - t_conv:.1f}s)...")
+        if ch in needs_base:
+            base_name = f"h_{cp:04X}"
+            glyph_order.append(base_name)
+            glyf_map[base_name] = cff_to_tt_glyph(noto_gs, src_g)
+            hmtx_map[base_name] = (1000, noto_hmtx[src_g][1])
+        if (idx + 1) % 5000 == 0:
+            print(f"  processed {idx + 1}/{len(valid_hanzi)} Hanzi ({time.time() - t_conv:.1f}s)...")
     print(f"Base Hanzi conversion complete in {time.time() - t_conv:.1f}s")
 
-    # 9. Build single-character mapped composite glyphs (uXXXX = base Hanzi + Indonesian gloss)
-    print(f"Composing {len(valid_hanzi)} annotated single-character glyphs...")
+    # 9. Build single-character mapped glyphs (uXXXX)
+    print(f"Composing {len(valid_hanzi)} mapped single-character glyphs...")
     for ch in valid_hanzi:
         cp = ord(ch)
-        base_name = f"h_{cp:04X}"
         mapped_name = f"u{cp:04X}"
         glyph_order.append(mapped_name)
         cmap[cp] = mapped_name
 
-        comps = [make_component(base_name, x=HANZI_X_OFF, y=0)]
-        gloss = char_glosses.get(ch, "")
-        if gloss:
-            comps.extend(layout_ruby_components(gloss, CELL_W, ruby_glyph_names, ruby_widths))
-
-        glyf_map[mapped_name] = build_composite_glyph(comps)
-        hmtx_map[mapped_name] = (CELL_W, HANZI_X_OFF)
+        if ch in needs_base:
+            base_name = f"h_{cp:04X}"
+            comps = [make_component(base_name, x=HANZI_X_OFF, y=0)]
+            gloss = char_glosses.get(ch, "")
+            if gloss:
+                comps.extend(layout_ruby_components(gloss, CELL_W, ruby_glyph_names, ruby_widths))
+            glyf_map[mapped_name] = build_composite_glyph(comps)
+            hmtx_map[mapped_name] = (CELL_W, HANZI_X_OFF)
+        else:
+            src_g = noto_cmap[cp]
+            glyf_map[mapped_name] = cff_to_tt_glyph(noto_gs, src_g, dx=HANZI_X_OFF, dy=0)
+            hmtx_map[mapped_name] = (CELL_W, noto_hmtx[src_g][1] + HANZI_X_OFF)
 
     # 10. Build multi-character word ligature composite glyphs & collect GSUB mapping
     print(f"Composing {len(valid_words)} multi-character word ligatures...")
@@ -631,10 +649,17 @@ def main():
     ttf_mb = ttf_path.stat().st_size / (1024 * 1024)
     print(f"Saved {ttf_path} ({ttf_mb:.2f} MB)")
 
-    # Save WOFF2 webfont
+    # Save WOFF2 webfont (use native C++ woff2_compress if installed for ~30x speedup)
+    import shutil
+    import subprocess
+
     woff2_path = OUT_DIR / "HanziIndoSans-Regular.woff2"
-    fb.font.flavor = "woff2"
-    fb.font.save(str(woff2_path))
+    woff2_bin = shutil.which("woff2_compress")
+    if woff2_bin:
+        subprocess.run([woff2_bin, str(ttf_path)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        fb.font.flavor = "woff2"
+        fb.font.save(str(woff2_path))
     woff2_mb = woff2_path.stat().st_size / (1024 * 1024)
     print(f"Saved {woff2_path} ({woff2_mb:.2f} MB)")
 

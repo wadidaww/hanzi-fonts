@@ -1,28 +1,42 @@
 #!/usr/bin/env python3
 """
-Build a clean, curated Simplified Chinese -> Pinyin + English dictionary
-for HanziPinyinEN Sans fonts.
+Build a comprehensive Chinese (Simplified & Traditional, full U+4E00..U+9FFF + 〇)
+-> Pinyin + English dictionary for HanziPinyinEN Sans fonts.
 
 Combines:
-1. Hand-curated core characters, particles, numbers, and everyday words
-2. Full CC-CEDICT (125k+ entries) with smart entry ranking that skips
-   surname/variant/classifier noise and strips verbose qualifiers & leading 'to '
-3. Official HSK 3.0 word list (levels 1-6) to select clean, high-value
-   multi-character OpenType word ligatures without phrase-hijacking noise
-4. pypinyin for accurate context-aware per-character tone-marked pinyin
+1. Hand-curated core characters (Simplified & Traditional), particles, numbers, surnames, and everyday words
+2. Full CC-CEDICT (125k+ entries indexed by both Simplified and Traditional headwords)
+   with smart entry ranking, bound-morpheme compound resolution, and surname fallbacks
+3. Unicode Unihan kDefinition + Unihan_Variants (Simplified <-> Traditional inheritance)
+4. Official HSK 3.0 word list (levels 1-6) + Traditional counterparts for clean multi-character word ligatures
+5. pypinyin + Unihan kMandarin/kHanyuPinyin for complete context-aware tone-marked Pinyin across all 20,992 Basic CJK characters
 """
 
 import json
 import os
 import re
-import pypinyin
+import sys
 
-BASE_DIR = "/home/antigravity/chinese-pinyin-id-fonts"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from cjk_coverage import (
+    ALL_BASIC_CJK_CHARS,
+    extract_referenced_han_targets,
+    get_word_pinyin_list,
+    is_han_word,
+    load_cedict_like,
+    load_unihan_data,
+    resolve_char_pinyin,
+)
+
+BASE_DIR = os.path.dirname(SCRIPT_DIR)
 SRC_DIR = os.path.join(BASE_DIR, "data_sources")
 OUT_PATH = os.path.join(BASE_DIR, "dictionary_en.json")
 
-IS_HAN = lambda s: bool(s) and all("\u4e00" <= c <= "\u9fff" for c in s)
-ALLOWED_EN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 \-/'\.!?&]{0,26}$")
+IS_HAN = is_han_word
+ALLOWED_EN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 \-/'\.!?&()]{0,26}$")
 
 # ---------------------------------------------------------------------------
 # 1. Hand-curated core single characters (particles, pronouns, top HSK 1-3)
@@ -428,6 +442,114 @@ CURATED_CHARS_EN = {
     "啡": ("fēi", "coffee"),
     "园": ("yuán", "garden"),
     "饺": ("jiǎo", "dumpling"),
+    "〇": ("líng", "zero"),
+    "赵": ("zhào", "Zhao"),
+    "趙": ("zhào", "Zhao"),
+    "吳": ("wú", "Wu"),
+    "鄭": ("zhèng", "Zheng"),
+    "尴": ("gān", "awkward"),
+    "尷": ("gān", "awkward"),
+    "尬": ("gà", "awkward"),
+    "柠": ("níng", "lemon"),
+    "檸": ("níng", "lemon"),
+    "檬": ("méng", "lemon"),
+    "莓": ("méi", "berry"),
+    "蝴": ("hú", "butterfly"),
+    "蝶": ("dié", "butterfly"),
+    # Core Traditional Chinese characters (ensuring crisp glosses & primary heteronym readings)
+    "個": ("gè", "(item)"),
+    "們": ("men", "(pl.)"),
+    "嗎": ("ma", "(Q?)"),
+    "過": ("guò", "(ever)"),
+    "著": ("zhe", "-ing"),
+    "這": ("zhè", "this"),
+    "哪": ("nǎ", "which"),
+    "誰": ("shéi", "who"),
+    "麼": ("me", "(sfx)"),
+    "幾": ("jǐ", "how many"),
+    "兩": ("liǎng", "two"),
+    "萬": ("wàn", "10k"),
+    "億": ("yì", "100M"),
+    "還": ("hái", "still"),
+    "從": ("cóng", "from"),
+    "對": ("duì", "right"),
+    "為": ("wèi", "for"),
+    "會": ("huì", "can"),
+    "讓": ("ràng", "let"),
+    "請": ("qǐng", "please"),
+    "問": ("wèn", "ask"),
+    "謝": ("xiè", "thank"),
+    "愛": ("ài", "love"),
+    "聽": ("tīng", "listen"),
+    "說": ("shuō", "speak"),
+    "講": ("jiǎng", "tell"),
+    "讀": ("dú", "read"),
+    "寫": ("xiě", "write"),
+    "學": ("xué", "study"),
+    "習": ("xí", "practice"),
+    "買": ("mǎi", "buy"),
+    "賣": ("mài", "sell"),
+    "開": ("kāi", "open"),
+    "關": ("guān", "close"),
+    "長": ("cháng", "long"),
+    "樂": ("lè", "happy"),
+    "國": ("guó", "country"),
+    "語": ("yǔ", "language"),
+    "漢": ("hàn", "Han"),
+    "書": ("shū", "book"),
+    "車": ("chē", "car"),
+    "門": ("mén", "door"),
+    "電": ("diàn", "electric"),
+    "腦": ("nǎo", "brain"),
+    "體": ("tǐ", "body"),
+    "臺": ("tái", "stage/TW"),
+    "灣": ("wān", "bay"),
+    "點": ("diǎn", "o'clock"),
+    "時": ("shí", "time"),
+    "間": ("jiān", "between"),
+    "見": ("jiàn", "see"),
+    "東": ("dōng", "east"),
+    "風": ("fēng", "wind"),
+    "雲": ("yún", "cloud"),
+    "馬": ("mǎ", "horse"),
+    "鳥": ("niǎo", "bird"),
+    "魚": ("yú", "fish"),
+    "雞": ("jī", "chicken"),
+    "龍": ("lóng", "dragon"),
+    "錢": ("qián", "money"),
+    "飯": ("fàn", "meal"),
+    "麵": ("miàn", "noodles"),
+    "館": ("guǎn", "hall"),
+    "圖": ("tú", "picture"),
+    "園": ("yuán", "garden"),
+    "餃": ("jiǎo", "dumpling"),
+    "處": ("chù", "place"),
+    "應": ("yīng", "should"),
+    "當": ("dāng", "act as"),
+    "發": ("fā", "send/emit"),
+    "乾": ("gān", "dry"),
+    "難": ("nán", "hard"),
+    "兄": ("xiōng", "elder bro"),
+    "棵": ("kē", "(plant)"),
+    "琴": ("qín", "zither"),
+    "媳": ("xí", "wife/bride"),
+    "粽": ("zòng", "zongzi"),
+    "菊": ("jú", "chrysanthemum"),
+    "俘": ("fú", "captive"),
+    "卦": ("guà", "trigram"),
+    "叮": ("dīng", "sting"),
+    "叼": ("diāo", "hold"),
+    "嗜": ("shì", "fond of"),
+    "嫂": ("sǎo", "sis-in-law"),
+    "岭": ("lǐng", "ridge"),
+    "嶺": ("lǐng", "ridge"),
+    "矣": ("yǐ", "(indeed)"),
+    "袱": ("fú", "cloth wrap"),
+    "辐": ("fú", "spoke"),
+    "輻": ("fú", "spoke"),
+    "辰": ("chén", "time/star"),
+    "驮": ("tuó", "carry"),
+    "馱": ("tuó", "carry"),
 }
 
 # ---------------------------------------------------------------------------
@@ -729,8 +851,6 @@ CURATED_WORDS_EN = {
     "很好": (["hěn", "hǎo"], "very good"),
 }
 
-CEDICT_LINE_RE = re.compile(r"^(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+/(.+)/\s*$")
-
 NOISE_PREFIXES = (
     "surname ", "variant of", "old variant of", "used in ", "abbr. for",
     "abbr. ", "cl:", "see ", "also written", "also pr.", "archaic ",
@@ -738,22 +858,25 @@ NOISE_PREFIXES = (
     "measure word", "modal particle", "particle ", "interjection",
     "bound form", "one of the", "ancient ", "name of ", "short name for",
     "same as ", "lit. ", "fig. ", "idiom", "proverb", "slang",
+    "kangxi radical", "radical ", "(j)", "(k)",
 )
 
 
 def clean_en_gloss(raw_list: list[str], max_len: int = 12, is_single: bool = False) -> str | None:
-    """Pick a crisp, natural English gloss from a list of CC-CEDICT definitions."""
+    """Pick a crisp, natural English gloss from CC-CEDICT or Unihan definitions."""
     scored = []
     for idx, raw in enumerate(raw_list):
         if not raw:
             continue
-        low_raw = raw.strip().lower()
+        # Remove parentheticals like (coll.), (bound form), (sth), (Cant.), etc. FIRST
+        # so entries like "(bound form) to practice" cleanly yield "practice"!
+        s = re.sub(r"\([^)]*\)", "", raw)
+        s = re.sub(r"\[[^\]]*\]", "", s).strip()
+        if not s:
+            continue
+        low_raw = s.lower()
         if any(low_raw.startswith(p) for p in NOISE_PREFIXES):
             continue
-        # Remove parentheticals like (coll.), (bound form), (sth), etc.
-        s = re.sub(r"\([^)]*\)", "", raw)
-        s = re.sub(r"\[[^\]]*\]", "", s)
-        # Split on semicolons and commas
         for sub_idx, part in enumerate(re.split(r"[;,/]+", s)):
             p = re.sub(r"\s+", " ", part).strip(" .:;,-'\"")
             if not p:
@@ -761,15 +884,16 @@ def clean_en_gloss(raw_list: list[str], max_len: int = 12, is_single: bool = Fal
             low = p.lower()
             if any(low.startswith(np) for np in NOISE_PREFIXES):
                 continue
+            if "radical" in low or "variant" in low or "surname" in low:
+                continue
             # Strip leading "to " / "a " / "an " / "the " for compact glyph labels
-            if low.startswith("to ") and len(p) > 4:
-                p = p[3:].strip()
-            elif low.startswith("a ") and len(p) > 4:
-                p = p[2:].strip()
-            elif low.startswith("an ") and len(p) > 5:
-                p = p[3:].strip()
-            # Drop trailing " sth" or " sb"
-            p = re.sub(r"\b(sth|sb)\b", "", p).strip()
+            for art in ("to ", "an ", "the ", "a "):
+                if low.startswith(art) and len(p) > len(art) + 2:
+                    p = p[len(art) :].strip()
+                    low = p.lower()
+                    break
+            # Drop trailing " sth" or " sb" or " etc"
+            p = re.sub(r"\b(sth|sb|etc)\b", "", p).strip()
             p = re.sub(r"\s+", " ", p).strip(" .:;,-")
             if not p or len(p) > max_len:
                 continue
@@ -777,7 +901,6 @@ def clean_en_gloss(raw_list: list[str], max_len: int = 12, is_single: bool = Fal
                 continue
             if is_single and len(p.split()) > 2:
                 continue
-            # Prefer earlier definitions, single words for single chars, concise length
             score = idx * 10 + sub_idx * 3 + (0 if " " not in p else 4) + len(p) * 0.2
             scored.append((score, p))
     if not scored:
@@ -786,46 +909,30 @@ def clean_en_gloss(raw_list: list[str], max_len: int = 12, is_single: bool = Fal
     return scored[0][1]
 
 
-def get_pinyin_list(word: str) -> list[str]:
-    res = pypinyin.pinyin(word, style=pypinyin.Style.TONE, heteronym=False)
-    return [x[0] for x in res]
-
-
-def load_cedict(path: str) -> dict[str, list[tuple[bool, list[str]]]]:
-    """Parse CC-CEDICT into simplified -> [(is_proper_noun, [defs...]), ...]."""
-    entries: dict[str, list[tuple[bool, list[str]]]] = {}
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if not line or line.startswith("#"):
-                continue
-            m = CEDICT_LINE_RE.match(line)
-            if not m:
-                continue
-            _trad, simp, py, defs_raw = m.groups()
-            if not IS_HAN(simp):
-                continue
-            is_proper = py[0].isupper()
-            defs = [d.strip() for d in defs_raw.split("/") if d.strip()]
-            entries.setdefault(simp, []).append((is_proper, defs))
-    # Sort so lowercase (common word) entries come BEFORE capitalized surname/proper entries
-    for k in entries:
-        entries[k].sort(key=lambda x: (1 if x[0] else 0))
-    return entries
+def extract_proper_fallback_en(items: list[tuple[bool, str, list[str]]], max_len: int = 12) -> str | None:
+    """Fallback for characters whose only dictionary entry is a surname or proper place/state name."""
+    for _is_prop, _py, defs in items:
+        for d in defs:
+            m = re.match(r"^surname\s+([A-Z][A-Za-z'-]{1,10})\b", d.strip())
+            if m and len(m.group(1)) <= max_len:
+                return m.group(1)
+            m2 = re.match(r"^([A-Z][A-Za-z'-]{1,10}),\s+(?:a|an|one of)\b", d.strip())
+            if m2 and len(m2.group(1)) <= max_len:
+                return m2.group(1)
+    return None
 
 
 def cedict_best_gloss(cedict_entries, headword: str, max_len: int, is_single: bool) -> str | None:
     items = cedict_entries.get(headword)
     if not items:
         return None
-    # Try non-proper entries first
-    for is_proper, defs in items:
+    for is_proper, _py, defs in items:
         if is_proper:
             continue
         g = clean_en_gloss(defs, max_len=max_len, is_single=is_single)
         if g:
             return g
-    # Fallback to proper entries if nothing else (e.g. country/city names)
-    for is_proper, defs in items:
+    for is_proper, _py, defs in items:
         if not is_proper:
             continue
         g = clean_en_gloss(defs, max_len=max_len, is_single=is_single)
@@ -836,7 +943,18 @@ def cedict_best_gloss(cedict_entries, headword: str, max_len: int, is_single: bo
 
 def main():
     lc_vocab = json.load(open(os.path.join(SRC_DIR, "lc_vocab.json"), encoding="utf-8"))
-    cedict = load_cedict(os.path.join(SRC_DIR, "cedict_ts.u8"))
+    cedict, simp_to_trads, cedict_char_pairs = load_cedict_like(os.path.join(SRC_DIR, "cedict_ts.u8"))
+    unihan_pinyin, unihan_defs, unihan_vars = load_unihan_data()
+
+    # Merge single-char variant links from Unihan + CC-CEDICT trad<->simp pairs
+    merged_vars: dict[str, list[str]] = {}
+    for ch in ALL_BASIC_CJK_CHARS:
+        vlist = list(cedict_char_pairs.get(ch, []))
+        for uv in unihan_vars.get(ch, []):
+            if uv not in vlist:
+                vlist.append(uv)
+        if vlist:
+            merged_vars[ch] = vlist
 
     hsk_words = {}
     hsk_chars_by_lvl = {}
@@ -851,47 +969,105 @@ def main():
             if ch not in hsk_chars_by_lvl or lvl < hsk_chars_by_lvl[ch]:
                 hsk_chars_by_lvl[ch] = lvl
 
-    chars = {}
-    words = {}
+    chars: dict[str, dict[str, str]] = {}
+    words: dict[str, dict] = {}
 
-    # --- Layer 1: Hand-curated core characters & everyday words ---
+    # --- Layer 1: Hand-curated core characters (Simplified & Traditional) ---
     for ch, (py, gloss) in CURATED_CHARS_EN.items():
-        chars[ch] = {"pinyin": py, "gloss": gloss}
+        if IS_HAN(ch) and len(ch) == 1:
+            chars[ch] = {"pinyin": py, "gloss": gloss}
 
-    for w, (py_list, gloss) in CURATED_WORDS_EN.items():
-        if len(py_list) == len(w):
-            words[w] = {"pinyin": py_list, "gloss": gloss}
-
-    # --- Layer 2: All HSK 1-7 single characters via CC-CEDICT + lc_vocab ---
-    all_target_chars = set(chars.keys())
-    for w in words:
-        all_target_chars.update(w)
-    for ch, lvl in hsk_chars_by_lvl.items():
-        if lvl <= 7:
-            all_target_chars.add(ch)
-
-    for ch in sorted(all_target_chars):
+    # --- Layer 2: Direct glosses across ALL 20,992 Basic CJK characters (+ 〇) ---
+    for ch in ALL_BASIC_CJK_CHARS:
         if ch in chars:
             continue
-        gloss = cedict_best_gloss(cedict, ch, max_len=11, is_single=True)
+        py = resolve_char_pinyin(ch, None, unihan_pinyin, cedict, merged_vars)
+
+        # 2a. CC-CEDICT (Simplified & Traditional headwords)
+        gloss = cedict_best_gloss(cedict, ch, max_len=13, is_single=True)
+        # 2b. HSK vocabulary fallback
         if not gloss and ch in hsk_words:
-            gloss = clean_en_gloss(hsk_words[ch].get("gloss_en") or [], max_len=11, is_single=True)
+            gloss = clean_en_gloss(hsk_words[ch].get("gloss_en") or [], max_len=13, is_single=True)
+        # 2c. Unihan kDefinition (14,500+ scholarly English definitions)
+        if not gloss and ch in unihan_defs:
+            gloss = clean_en_gloss(unihan_defs[ch], max_len=13, is_single=True)
+        # 2d. Bound-morpheme / cross-reference compound resolution ("used in 柠檬", "see 尴尬", "variant of X")
+        if not gloss and ch in cedict:
+            all_defs = [d for _p, _py, ds in cedict[ch] for d in ds]
+            for ref_w in extract_referenced_han_targets(all_defs, ch):
+                gloss = cedict_best_gloss(cedict, ref_w, max_len=13, is_single=True)
+                if not gloss and len(ref_w) == 1 and ref_w in unihan_defs:
+                    gloss = clean_en_gloss(unihan_defs[ref_w], max_len=13, is_single=True)
+                if gloss:
+                    break
+        # 2e. Surname / proper state name fallback (e.g. "surname Wu" -> "Wu")
+        if not gloss and ch in cedict:
+            gloss = extract_proper_fallback_en(cedict[ch], max_len=13)
+
         chars[ch] = {
-            "pinyin": get_pinyin_list(ch)[0],
+            "pinyin": py,
             "gloss": gloss or "",
         }
 
-    # --- Layer 3: Multi-character HSK 1-5 words (plus top HSK 6 2-4 char words) ---
-    # Sort by HSK level ascending so core everyday words are prioritized cleanly
+    # --- Layer 3: Variant gloss & pinyin inheritance (Simplified <-> Traditional / Unihan variants) ---
+    for _pass in range(2):
+        inherited = 0
+        for ch in ALL_BASIC_CJK_CHARS:
+            info = chars[ch]
+            if not info["gloss"]:
+                for vch in merged_vars.get(ch, []):
+                    vg = chars.get(vch, {}).get("gloss", "")
+                    if vg:
+                        info["gloss"] = vg
+                        inherited += 1
+                        break
+            if not info["pinyin"]:
+                for vch in merged_vars.get(ch, []):
+                    vp = chars.get(vch, {}).get("pinyin", "")
+                    if vp:
+                        info["pinyin"] = vp
+                        break
+        if inherited == 0:
+            break
+
+    char_py_map = {ch: info["pinyin"] for ch, info in chars.items()}
+
+    # --- Layer 4: Multi-character words (Simplified + Traditional OpenType ligatures) ---
+    BAD_STARTS = set("的了着吗呢吧啊呀嘛啦嗎")
+    ALLOWED_ENDING_DE = {"好的", "是的", "真的", "别的", "有的", "目的", "的确", "似的"}
+
+    def add_word_and_trad(w_simp: str, py_list: list[str], gloss: str):
+        if len(py_list) == len(w_simp) and all(c in chars for c in w_simp):
+            if w_simp not in words:
+                words[w_simp] = {"pinyin": py_list, "gloss": gloss}
+            for w_trad in simp_to_trads.get(w_simp, []):
+                if (
+                    w_trad != w_simp
+                    and len(w_trad) == len(w_simp)
+                    and w_trad not in words
+                    and all(c in chars for c in w_trad)
+                ):
+                    # Preserve exact context-aware heteronym/neutral-tone Pinyin from the Simplified entry!
+                    words[w_trad] = {"pinyin": py_list, "gloss": gloss}
+
+    # 4a. Hand-curated core words (+ automatic Traditional counterparts!)
+    for w, (py_list, gloss) in CURATED_WORDS_EN.items():
+        add_word_and_trad(w, py_list, gloss)
+
+    # 4b. HSK 1-6 clean 2-4 character words (+ automatic Traditional counterparts!)
     hsk_multi = [
         item for item in hsk_words.values()
-        if 2 <= len(item["word"]) <= 4 and item["level"] <= 5
+        if 2 <= len(item["word"]) <= 4 and item["level"] <= 6
     ]
     hsk_multi.sort(key=lambda x: (x["level"], x["word"]))
 
     for item in hsk_multi:
         w = item["word"]
         if w in words:
+            continue
+        if w[0] in BAD_STARTS:
+            continue
+        if w.endswith("的") and w not in ALLOWED_ENDING_DE:
             continue
         if not all(c in chars for c in w):
             continue
@@ -900,22 +1076,24 @@ def main():
         if not gloss:
             gloss = clean_en_gloss(item.get("gloss_en") or [], max_len=max_len, is_single=False)
         if gloss:
-            words[w] = {
-                "pinyin": get_pinyin_list(w),
-                "gloss": gloss,
-            }
+            py_list = get_word_pinyin_list(w, char_py_map)
+            add_word_and_trad(w, py_list, gloss)
 
     # Verify all word characters exist in chars
     for w in list(words.keys()):
         if not all(c in chars for c in w):
             del words[w]
 
+    basic_covered = sum(1 for cp in range(0x4E00, 0xA000) if chr(cp) in chars)
     out = {
         "meta": {
             "language": "en",
+            "unicode_range": "U+4E00..U+9FFF (+ U+3007)",
+            "basic_cjk_covered": basic_covered,
             "total_chars": len(chars),
+            "chars_with_pinyin": sum(1 for v in chars.values() if v["pinyin"]),
             "chars_with_gloss": sum(1 for v in chars.values() if v["gloss"]),
-            "chars_pinyin_only": sum(1 for v in chars.values() if not v["gloss"]),
+            "chars_pinyin_only": sum(1 for v in chars.values() if v["pinyin"] and not v["gloss"]),
             "total_words": len(words),
             "words_by_len": {
                 str(n): sum(1 for w in words if len(w) == n)
@@ -932,17 +1110,18 @@ def main():
     print("English dictionary written to:", OUT_PATH)
     print("Stats:", json.dumps(out["meta"], indent=2))
 
-    for max_lvl in [1, 2, 3, 4, 5, 6]:
+    for max_lvl in [1, 2, 3, 4, 5, 6, 7]:
         lvl_chars = {ch for ch, lvl in hsk_chars_by_lvl.items() if lvl <= max_lvl}
+        if not lvl_chars:
+            continue
         with_g = sum(1 for ch in lvl_chars if chars.get(ch, {}).get("gloss"))
         print(f"HSK 1-{max_lvl} chars with English gloss: {with_g}/{len(lvl_chars)} ({100*with_g/len(lvl_chars):.1f}%)")
 
     samples = [
         "你好，我是学生，我很喜欢学习中文！",
-        "今天天气很好，我们一起去图书馆看书吧。",
-        "谢谢你的帮助，没关系，不客气。",
-        "明天我用电脑听音乐，再去银行。",
-        "世界那么大，我想去看看。",
+        "你好，我是學生，我很喜歡學習中文和電腦科學！",
+        "臺灣、香港、新加坡和印度尼西亞都是好朋友。",
+        "赵钱孙李，周吴郑王；柠檬草莓，蝴蝶尴尬。",
     ]
     print("\n--- Sample sentence token preview ---")
     for s in samples:
@@ -951,7 +1130,7 @@ def main():
         while i < len(s):
             matched = None
             for n in (5, 4, 3, 2):
-                sub = s[i:i+n]
+                sub = s[i : i + n]
                 if sub in words:
                     matched = (sub, " ".join(words[sub]["pinyin"]), words[sub]["gloss"])
                     i += n
@@ -966,7 +1145,7 @@ def main():
             else:
                 toks.append(matched)
         print(" ", s)
-        print("   ->", " | ".join(f"{t[0]}({t[1]}={t[2]})" if t[1] else t[0] for t in toks))
+        print("   ->", " | ".join(f"{t[0]}({t[1]}={t[2]})" if (t[1] or t[2]) else t[0] for t in toks))
 
 
 if __name__ == "__main__":
