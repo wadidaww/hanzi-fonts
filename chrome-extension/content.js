@@ -130,7 +130,7 @@
         rules.push(`font-feature-settings: "liga" 1, "calt" 1, "ccmp" 1 !important;`);
         rules.push(`font-variant-ligatures: common-ligatures contextual !important;`);
       } else {
-        rules.push(`font-feature-settings: "liga" 0, "calt" 0 !important;`);
+        rules.push(`font-feature-settings: "liga" 0, "calt" 0, "ccmp" 0 !important;`);
         rules.push(`font-variant-ligatures: none !important;`);
       }
       rules.push(`text-rendering: optimizeLegibility !important;`);

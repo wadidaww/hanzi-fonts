@@ -1,28 +1,47 @@
 #!/usr/bin/env python3
 """
-Build a clean, curated Simplified Chinese -> Pinyin + Indonesian dictionary
-for HanziPinyinID Sans fonts.
+Build a comprehensive Chinese (Simplified & Traditional, full U+4E00..U+9FFF + 〇)
+-> Pinyin + Indonesian dictionary for HanziPinyinID Sans fonts.
 
 Combines:
-1. Hand-curated core characters, particles, HSK 1-3 gap fills, and everyday words
-2. LearnChinese HSK 3.0 Indonesian dataset (vocab.json, vocab_id.json, chars.json)
-3. Ayo Mandarin HSK 3.0 Indonesian dataset (levels 1-2)
-4. Indonesian common words reverse mapping (fireindark707/indonesian-common-words)
-5. Wikidict id-zh filtered to HSK 1-6 vocabulary + major countries/cities
-6. pypinyin fallback for remaining HSK 1-6 & top common Simplified Chinese characters
+1. Hand-curated core characters (Simplified & Traditional), particles, numbers, surnames, and everyday words
+2. LearnChinese HSK 3.0 Indonesian dataset (vocab.json, vocab_id.json, chars.json) & Ayo Mandarin HSK 3.0 ID
+3. CC-CIDICT v1.29 (125k+ Chinese-Indonesian entries indexed by both Simplified and Traditional headwords)
+   with bound-morpheme compound resolution and proper-name fallbacks
+4. Parallel CC-CEDICT <-> CC-CIDICT bilingual lexicon translation of Unihan kDefinition + Unihan_Variants inheritance
+5. pypinyin + Unihan kMandarin/kHanyuPinyin for complete tone-marked Pinyin across all 20,992 Basic CJK characters
 """
 
+import importlib.util
 import json
 import os
 import re
-import pypinyin
+import sys
 
-BASE_DIR = "/home/antigravity/chinese-pinyin-id-fonts"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from cjk_coverage import (
+    ALL_BASIC_CJK_CHARS,
+    CIDICT_PATH,
+    CEDICT_PATH,
+    build_en_to_id_lexicon,
+    extract_referenced_han_targets,
+    get_word_pinyin_list,
+    is_han_word,
+    load_cedict_like,
+    load_unihan_data,
+    resolve_char_pinyin,
+)
+from build_dictionary_en import clean_en_gloss
+
+BASE_DIR = os.path.dirname(SCRIPT_DIR)
 SRC_DIR = os.path.join(BASE_DIR, "data_sources")
 OUT_PATH = os.path.join(BASE_DIR, "dictionary.json")
 
-IS_HAN = lambda s: bool(s) and all("\u4e00" <= c <= "\u9fff" for c in s)
-ALLOWED_ID_RE = re.compile(r"^[A-Za-z][A-Za-z \-/'\.]{0,28}$")
+IS_HAN = is_han_word
+ALLOWED_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 \-/'\.!?&()]{0,28}$")
 
 # ---------------------------------------------------------------------------
 # 1. Hand-curated core single characters (particles, pronouns, top HSK 1-3)
@@ -539,6 +558,101 @@ CURATED_CHARS = {
     "冬": ("dōng", "dingin"),
     "努": ("nǔ", "giat"),
     "泉": ("quán", "mata air"),
+    "〇": ("líng", "nol"),
+    "王": ("wáng", "raja"),
+    "赵": ("zhào", "Zhao"),
+    "趙": ("zhào", "Zhao"),
+    "孙": ("sūn", "cucu"),
+    "孫": ("sūn", "cucu"),
+    "吴": ("wú", "Wu"),
+    "吳": ("wú", "Wu"),
+    "郑": ("zhèng", "Zheng"),
+    "鄭": ("zhèng", "Zheng"),
+    "尴": ("gān", "canggung"),
+    "尷": ("gān", "canggung"),
+    "尬": ("gà", "canggung"),
+    "柠": ("níng", "lemon"),
+    "檸": ("níng", "lemon"),
+    "檬": ("méng", "lemon"),
+    "莓": ("méi", "beri"),
+    "蝴": ("hú", "kupu-kupu"),
+    "蝶": ("dié", "kupu-kupu"),
+    "盖": ("gài", "tutup"),
+    "蓋": ("gài", "tutup"),
+    "台": ("tái", "panggung"),
+    "臺": ("tái", "panggung"),
+    "湾": ("wān", "teluk"),
+    "灣": ("wān", "teluk"),
+    # Core Traditional Chinese characters
+    "個": ("gè", "buah"),
+    "們": ("men", "jamak"),
+    "嗎": ("ma", "apakah"),
+    "過": ("guò", "pernah"),
+    "著": ("zhe", "sedang"),
+    "這": ("zhè", "ini"),
+    "哪": ("nǎ", "mana"),
+    "誰": ("shéi", "siapa"),
+    "麼": ("me", "apa"),
+    "幾": ("jǐ", "berapa"),
+    "兩": ("liǎng", "dua"),
+    "萬": ("wàn", "puluh rb"),
+    "億": ("yì", "ratus jt"),
+    "還": ("hái", "masih"),
+    "從": ("cóng", "dari"),
+    "對": ("duì", "benar"),
+    "為": ("wèi", "untuk"),
+    "會": ("huì", "bisa"),
+    "讓": ("ràng", "biarkan"),
+    "請": ("qǐng", "silakan"),
+    "問": ("wèn", "tanya"),
+    "謝": ("xiè", "terima"),
+    "愛": ("ài", "cinta"),
+    "聽": ("tīng", "dengar"),
+    "說": ("shuō", "bicara"),
+    "講": ("jiǎng", "cerita"),
+    "讀": ("dú", "baca"),
+    "寫": ("xiě", "tulis"),
+    "學": ("xué", "belajar"),
+    "習": ("xí", "latih"),
+    "買": ("mǎi", "beli"),
+    "賣": ("mài", "jual"),
+    "開": ("kāi", "buka"),
+    "關": ("guān", "tutup"),
+    "長": ("cháng", "panjang"),
+    "樂": ("lè", "gembira"),
+    "國": ("guó", "negara"),
+    "語": ("yǔ", "bahasa"),
+    "漢": ("hàn", "Han"),
+    "書": ("shū", "buku"),
+    "車": ("chē", "mobil"),
+    "門": ("mén", "pintu"),
+    "電": ("diàn", "listrik"),
+    "腦": ("nǎo", "otak"),
+    "體": ("tǐ", "tubuh"),
+    "點": ("diǎn", "jam/titik"),
+    "時": ("shí", "waktu"),
+    "間": ("jiān", "ruang"),
+    "見": ("jiàn", "lihat"),
+    "東": ("dōng", "timur"),
+    "風": ("fēng", "angin"),
+    "雲": ("yún", "awan"),
+    "馬": ("mǎ", "kuda"),
+    "鳥": ("niǎo", "burung"),
+    "魚": ("yú", "ikan"),
+    "雞": ("jī", "ayam"),
+    "龍": ("lóng", "naga"),
+    "錢": ("qián", "uang"),
+    "飯": ("fàn", "nasi"),
+    "麵": ("miàn", "mi"),
+    "館": ("guǎn", "gedung"),
+    "圖": ("tú", "gambar"),
+    "園": ("yuán", "taman"),
+    "處": ("chù", "tempat"),
+    "應": ("yīng", "harus"),
+    "當": ("dāng", "jadi"),
+    "發": ("fā", "kirim"),
+    "乾": ("gān", "kering"),
+    "難": ("nán", "sulit"),
 }
 
 # ---------------------------------------------------------------------------
@@ -841,29 +955,58 @@ CURATED_WORDS = {
 }
 
 
-def clean_gloss(raw: str, max_len: int = 12, is_single: bool = False) -> str | None:
+def normalize_id_ascii(text: str) -> str:
+    repl = {
+        "é": "e", "è": "e", "ê": "e", "ë": "e",
+        "á": "a", "à": "a", "â": "a", "ä": "a", "ā": "a",
+        "í": "i", "ì": "i", "î": "i", "ï": "i", "ī": "i",
+        "ó": "o", "ò": "o", "ô": "o", "ö": "o", "ō": "o",
+        "ú": "u", "ù": "u", "û": "u", "ü": "u", "ū": "u",
+        "ñ": "n", "ç": "c",
+        "–": "-", "—": "-", "−": "-",
+    }
+    for k, v in repl.items():
+        text = text.replace(k, v)
+    return text
+
+
+BAD_ID_PREFIXES = (
+    "partikel", "kata penggolong", "kata bantu", "penghubung", "penanda",
+    "akhiran", "awalan", "digunakan", "dipakai", "mis.", "misalnya", "lihat ",
+    "nama ", "singkatan", "varian", "variasi", "bentuk ", "dalam ", "sebuah ",
+    "kp:", "marga ", "radikal", "taiwan dibaca", "juga dibaca", "dibaca ",
+    "klasifier", "klasifikasi untuk", "pengklasifikasi", "sufiks ", "prefiks ",
+    "kependekan ", "sama dengan", "sinonim ", "identik dengan",
+)
+
+
+def clean_gloss(raw: str, max_len: int = 13, is_single: bool = False) -> str | None:
     """Extract a clean, concise Indonesian gloss suitable for rendering under glyphs."""
     if not raw:
         return None
     s = raw.strip()
-    # Remove parenthetical notes first
-    s = re.sub(r"\([^)]*\)", "", s)
+    if "kp:" in s.lower():
+        s = re.split(r"kp:", s, flags=re.IGNORECASE)[0].strip()
     s = re.sub(r"\[[^\]]*\]", "", s)
-    # Split on semicolons / commas / slashes and pick best short candidate
-    parts = [p.strip(" .:;,-/") for p in re.split(r"[;,/|]+", s) if p.strip()]
-    bad_prefixes = (
-        "partikel", "kata penggolong", "kata bantu", "penghubung", "penanda",
-        "akhiran", "awalan", "digunakan", "dipakai", "mis.", "lihat ", "nama ",
-        "singkatan", "varian", "bentuk ", "dalam ", "sebuah ",
-    )
+    prev = None
+    while prev != s:
+        prev = s
+        s = re.sub(r"\([^)]*\)", "", s)
+    s = re.split(
+        r"\bmis\.|\bmisalnya\b|\bseperti dalam\b|\bsecara harfiah\b|\bterutama\b|\byaitu\b",
+        s,
+        flags=re.IGNORECASE,
+    )[0]
+    parts = [p.strip(" .:;,-/'\"“”‘’~…") for p in re.split(r"[;,/|]+", s) if p.strip()]
     candidates = []
     for p in parts:
-        # Remove leading 'untuk ' / 'yang ' / 'secara ' if verbose
-        p_clean = re.sub(r"\s+", " ", p).strip()
-        if not p_clean:
+        p_clean = normalize_id_ascii(re.sub(r"\s+", " ", p).strip(" .:;,-"))
+        if not p_clean or len(p_clean) < 2:
             continue
         low = p_clean.lower()
-        if any(low.startswith(bp) for bp in bad_prefixes):
+        if any(low.startswith(bp) for bp in BAD_ID_PREFIXES):
+            continue
+        if any(bad in low for bad in ("dibaca", "varian", "marga ", "radikal", "kangxi", "singkatan", "lihat ", "klasifier", "penggolong")):
             continue
         if not ALLOWED_ID_RE.match(p_clean):
             continue
@@ -872,27 +1015,94 @@ def clean_gloss(raw: str, max_len: int = 12, is_single: bool = False) -> str | N
         if len(p_clean) <= max_len:
             candidates.append(p_clean)
     if candidates:
-        # Prefer first clean candidate; for single chars, prefer single-word if short
         if is_single:
-            one_word = [c for c in candidates if " " not in c and len(c) <= 10]
+            one_word = [c for c in candidates if " " not in c and len(c) <= 11]
             if one_word:
-                return one_word[0].lower()
+                return one_word[0]
         return candidates[0]
     return None
 
 
-def get_pinyin_list(word: str) -> list[str]:
-    """Return per-character pinyin with tone marks using pypinyin."""
-    res = pypinyin.pinyin(word, style=pypinyin.Style.TONE, heteronym=False)
-    return [x[0] for x in res]
+def extract_proper_fallback_id(items: list[tuple[bool, str, list[str]]], max_len: int = 13) -> str | None:
+    """Fallback for characters whose only CC-CIDICT entry is a surname or place name."""
+    for _is_prop, _py, defs in items:
+        for d in defs:
+            m = re.match(r"^(?:marga|nama marga)\s+([A-Z][A-Za-z'-]{1,10})\b", d.strip(), flags=re.IGNORECASE)
+            if m and len(m.group(1)) <= max_len:
+                return m.group(1)
+            m2 = re.match(r"^(?:Kotamadya|Provinsi|Kota|Pulau|Negara)\s+([A-Z][A-Za-z'-]{1,11})\b", d.strip())
+            if m2 and len(m2.group(1)) <= max_len:
+                return m2.group(1)
+            m3 = re.match(r"^([A-Z][A-Za-z'-]{1,10}),\s+(?:sebuah|salah satu)\b", d.strip())
+            if m3 and len(m3.group(1)) <= max_len:
+                return m3.group(1)
+    return None
+
+
+def cidict_best_gloss(cidict_entries, headword: str, max_len: int, is_single: bool) -> str | None:
+    items = cidict_entries.get(headword)
+    if not items:
+        return None
+    for is_proper, _py, defs in items:
+        if is_proper:
+            continue
+        for d in defs:
+            g = clean_gloss(d, max_len=max_len, is_single=is_single)
+            if g:
+                return g
+    for is_proper, _py, defs in items:
+        if not is_proper:
+            continue
+        for d in defs:
+            g = clean_gloss(d, max_len=max_len, is_single=is_single)
+            if g:
+                return g
+    return None
+
+
+def load_hanzi_indo_overrides():
+    """Import curated CHAR_OVERRIDES and WORD_OVERRIDES from hanzi-indo/build_vocab.py."""
+    hv_path = os.path.join(BASE_DIR, "hanzi-indo", "build_vocab.py")
+    if not os.path.exists(hv_path):
+        return {}, {}
+    spec = importlib.util.spec_from_file_location("hanzi_indo_build_vocab", hv_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return getattr(mod, "CHAR_OVERRIDES", {}), getattr(mod, "WORD_OVERRIDES", {})
 
 
 def main():
     lc_vocab = json.load(open(os.path.join(SRC_DIR, "lc_vocab.json"), encoding="utf-8"))
     lc_vid = json.load(open(os.path.join(SRC_DIR, "lc_vocab_id.json"), encoding="utf-8"))
     lc_chars = json.load(open(os.path.join(SRC_DIR, "lc_chars.json"), encoding="utf-8"))
-    ayo = json.load(open(os.path.join(SRC_DIR, "ayoMandarin.json"), encoding="utf-8"))["words"]
-    id_common = json.load(open(os.path.join(SRC_DIR, "id_common.json"), encoding="utf-8"))
+    ayo_path = os.path.join(SRC_DIR, "ayoMandarin.json")
+    ayo = json.load(open(ayo_path, encoding="utf-8")).get("words", []) if os.path.exists(ayo_path) else []
+
+    cidict, simp_to_trads, cidict_char_pairs = load_cedict_like(CIDICT_PATH)
+    cedict, cedict_simp_to_trads, cedict_char_pairs = load_cedict_like(CEDICT_PATH)
+    for k, vlist in cedict_simp_to_trads.items():
+        for tv in vlist:
+            if tv not in simp_to_trads[k]:
+                simp_to_trads[k].append(tv)
+
+    unihan_pinyin, unihan_defs, unihan_vars = load_unihan_data()
+    hi_char_overrides, hi_word_overrides = load_hanzi_indo_overrides()
+
+    # Build aligned English -> Indonesian concise gloss table from parallel CEDICT + CIDICT
+    en_to_id = build_en_to_id_lexicon(cedict, cidict, clean_en_gloss, clean_gloss)
+
+    # Merge single-char variant links from Unihan + CIDICT/CEDICT trad<->simp pairs
+    merged_vars: dict[str, list[str]] = {}
+    for ch in ALL_BASIC_CJK_CHARS:
+        vlist = list(cidict_char_pairs.get(ch, []))
+        for cv in cedict_char_pairs.get(ch, []):
+            if cv not in vlist:
+                vlist.append(cv)
+        for uv in unihan_vars.get(ch, []):
+            if uv not in vlist:
+                vlist.append(uv)
+        if vlist:
+            merged_vars[ch] = vlist
 
     # Build HSK lookup table
     hsk_words = {}
@@ -908,165 +1118,208 @@ def main():
             if ch not in hsk_chars_by_lvl or lvl < hsk_chars_by_lvl[ch]:
                 hsk_chars_by_lvl[ch] = lvl
 
-    chars = {}  # ch -> {"pinyin": str, "id": str, "src": str}
-    words = {}  # w -> {"pinyin": [str], "id": str, "src": str}
-
-    # --- Layer 1: Curated overrides (highest priority) ---
-    for ch, (py, gloss) in CURATED_CHARS.items():
-        chars[ch] = {"pinyin": py, "id": gloss, "src": "curated"}
-
-    for w, (py_list, gloss) in CURATED_WORDS.items():
-        if len(py_list) == len(w):
-            words[w] = {"pinyin": py_list, "id": gloss, "src": "curated"}
-
-    # --- Layer 2: LearnChinese HSK 3.0 Indonesian (human curated) ---
     id_by_vid = {int(k): v for k, v in lc_vid.items()}
+    lc_single_id: dict[str, str] = {}
+    lc_word_id: dict[str, str] = {}
     for item in lc_vocab:
         w = item["word"]
         if not IS_HAN(w) or item["id"] not in id_by_vid:
             continue
         arti = id_by_vid[item["id"]].get("arti", "")
         if len(w) == 1:
-            if w not in chars:
-                g = clean_gloss(arti, max_len=11, is_single=True)
-                if g:
-                    chars[w] = {"pinyin": item["pinyin"].split("/")[0].strip(), "id": g, "src": "lc_vocab_id"}
+            g = clean_gloss(arti, max_len=13, is_single=True)
+            if g and w not in lc_single_id:
+                lc_single_id[w] = g
         elif 2 <= len(w) <= 4:
-            if w not in words:
-                g = clean_gloss(arti, max_len=7 * len(w) + 2, is_single=False)
-                if g:
-                    words[w] = {"pinyin": get_pinyin_list(w), "id": g, "src": "lc_vocab_id"}
+            g = clean_gloss(arti, max_len=7 * len(w) + 2, is_single=False)
+            if g and w not in lc_word_id:
+                lc_word_id[w] = g
 
     for ch, info in lc_chars.items():
-        if IS_HAN(ch) and len(ch) == 1 and ch not in chars:
-            g = clean_gloss(info.get("arti", ""), max_len=11, is_single=True)
+        if IS_HAN(ch) and len(ch) == 1 and ch not in lc_single_id:
+            g = clean_gloss(info.get("arti", ""), max_len=13, is_single=True)
             if g:
-                chars[ch] = {"pinyin": info["pinyin"].split("/")[0].strip(), "id": g, "src": "lc_chars"}
+                lc_single_id[ch] = g
 
-    # --- Layer 3: Ayo Mandarin HSK 3.0 Indonesian ---
+    ayo_single_id: dict[str, str] = {}
+    ayo_word_id: dict[str, str] = {}
     for item in ayo:
-        w = item["word"]
+        w = item.get("word", "")
         if not IS_HAN(w):
             continue
         arti = item.get("indonesian", "")
-        if len(w) == 1:
-            if w not in chars:
-                g = clean_gloss(arti, max_len=11, is_single=True)
-                if g:
-                    chars[w] = {"pinyin": get_pinyin_list(w)[0], "id": g, "src": "ayoMandarin"}
-        elif 2 <= len(w) <= 4:
-            if w not in words:
-                g = clean_gloss(arti, max_len=7 * len(w) + 2, is_single=False)
-                if g:
-                    words[w] = {"pinyin": get_pinyin_list(w), "id": g, "src": "ayoMandarin"}
+        if len(w) == 1 and w not in ayo_single_id:
+            g = clean_gloss(arti, max_len=13, is_single=True)
+            if g:
+                ayo_single_id[w] = g
+        elif 2 <= len(w) <= 4 and w not in ayo_word_id:
+            g = clean_gloss(arti, max_len=7 * len(w) + 2, is_single=False)
+            if g:
+                ayo_word_id[w] = g
 
-    # --- Layer 4: Reverse mapping of 3,037 common Indonesian words ---
-    # Sorted by rank (most frequent Indonesian words first!)
-    SLANG_BLOCK = {
-        "yak", "gini", "gitu", "gede", "enaknya", "ahok", "nya", "nih", "sih",
-        "dong", "kok", "lho", "kan", "banget", "bgt", "gak", "nggak", "aja",
-        "doang", "tau", "udah", "lagi", "biar", "kayak", "bikin", "cuma",
-    }
-    ranked_common = sorted(id_common.items(), key=lambda kv: kv[1].get("rank", 99999))
-    for id_word, info in ranked_common:
-        id_clean = id_word.strip().lower()
-        if not ALLOWED_ID_RE.match(id_clean) or len(id_clean) > 16:
+    chars: dict[str, dict[str, str]] = {}
+    words: dict[str, dict] = {}
+
+    # --- Layer 1: Hand-curated core characters (Simplified & Traditional) ---
+    for ch, (py, gloss) in CURATED_CHARS.items():
+        if IS_HAN(ch) and len(ch) == 1:
+            chars[ch] = {"pinyin": py, "id": gloss}
+
+    # Merge curated single-char glosses from hanzi-indo/build_vocab.py
+    for ch, gloss in hi_char_overrides.items():
+        if IS_HAN(ch) and len(ch) == 1 and ch not in chars:
+            py = resolve_char_pinyin(ch, None, unihan_pinyin, cidict, merged_vars)
+            chars[ch] = {"pinyin": py, "id": gloss}
+
+    # --- Layer 2: Direct glosses across ALL 20,992 Basic CJK characters (+ 〇) ---
+    for ch in ALL_BASIC_CJK_CHARS:
+        if ch in chars:
             continue
-        if id_clean in SLANG_BLOCK or id_clean.endswith("nya"):
+        py = resolve_char_pinyin(ch, None, unihan_pinyin, cidict, merged_vars)
+
+        # 2a. Human-curated HSK 3.0 Indonesian (LearnChinese & AyoMandarin)
+        gloss = lc_single_id.get(ch) or ayo_single_id.get(ch)
+        # 2b. CC-CIDICT v1.29 (Simplified & Traditional headwords)
+        if not gloss:
+            gloss = cidict_best_gloss(cidict, ch, max_len=13, is_single=True)
+        # 2c. Bound-morpheme / cross-reference compound resolution ("digunakan dalam 柠檬", "lihat 尴尬")
+        if not gloss and ch in cidict:
+            all_defs = [d for _p, _py, ds in cidict[ch] for d in ds]
+            for ref_w in extract_referenced_han_targets(all_defs, ch):
+                gloss = cidict_best_gloss(cidict, ref_w, max_len=13, is_single=True)
+                if gloss:
+                    break
+        # 2d. Parallel CEDICT<->CIDICT bilingual translation of Unihan kDefinition
+        if not gloss and ch in unihan_defs:
+            en_g = clean_en_gloss(unihan_defs[ch], max_len=14, is_single=True)
+            if en_g and en_g.lower() in en_to_id:
+                gloss = en_to_id[en_g.lower()]
+        # 2e. Surname / proper place fallback ("marga Wu" -> "Wu")
+        if not gloss and ch in cidict:
+            gloss = extract_proper_fallback_id(cidict[ch], max_len=13)
+
+        chars[ch] = {
+            "pinyin": py,
+            "id": gloss or "",
+        }
+
+    # --- Layer 3: Variant gloss & pinyin inheritance (Simplified <-> Traditional / Unihan variants) ---
+    for _pass in range(2):
+        inherited = 0
+        for ch in ALL_BASIC_CJK_CHARS:
+            info = chars[ch]
+            if not info["id"]:
+                for vch in merged_vars.get(ch, []):
+                    vg = chars.get(vch, {}).get("id", "")
+                    if vg:
+                        info["id"] = vg
+                        inherited += 1
+                        break
+            if not info["pinyin"]:
+                for vch in merged_vars.get(ch, []):
+                    vp = chars.get(vch, {}).get("pinyin", "")
+                    if vp:
+                        info["pinyin"] = vp
+                        break
+        if inherited == 0:
+            break
+
+    char_py_map = {ch: info["pinyin"] for ch, info in chars.items()}
+
+    # --- Layer 4: Multi-character words (Simplified + Traditional OpenType ligatures) ---
+    BAD_STARTS = set("的了着吗呢吧啊呀嘛啦嗎")
+    ALLOWED_ENDING_DE = {"好的", "是的", "真的", "别的", "有的", "目的", "的确", "似的"}
+
+    def add_word_and_trad(w_simp: str, py_list: list[str], gloss: str):
+        if len(py_list) == len(w_simp) and all(c in chars for c in w_simp):
+            if w_simp not in words:
+                words[w_simp] = {"pinyin": py_list, "id": gloss}
+            for w_trad in simp_to_trads.get(w_simp, []):
+                if (
+                    w_trad != w_simp
+                    and len(w_trad) == len(w_simp)
+                    and w_trad not in words
+                    and all(c in chars for c in w_trad)
+                ):
+                    words[w_trad] = {"pinyin": py_list, "id": gloss}
+
+    # 4a. Hand-curated core words (+ Traditional counterparts)
+    for w, (py_list, gloss) in CURATED_WORDS.items():
+        add_word_and_trad(w, py_list, gloss)
+
+    for w, gloss in hi_word_overrides.items():
+        if 2 <= len(w) <= 5 and IS_HAN(w) and w not in words:
+            if w[0] in BAD_STARTS:
+                continue
+            py_list = get_word_pinyin_list(w, char_py_map)
+            add_word_and_trad(w, py_list, gloss)
+
+    # 4b. HSK 1-6 clean 2-4 character words (+ Traditional counterparts)
+    hsk_multi = [
+        item for item in hsk_words.values()
+        if 2 <= len(item["word"]) <= 4 and item["level"] <= 6
+    ]
+    hsk_multi.sort(key=lambda x: (x["level"], x["word"]))
+
+    for item in hsk_multi:
+        w = item["word"]
+        if w in words:
             continue
-        meaning = info.get("meaning", "")
-        for part in re.split(r"[；;，,、/\s（）()]+", meaning):
-            part = part.strip()
-            if not IS_HAN(part):
-                continue
-            if len(part) == 1:
-                if part not in chars and len(id_clean) <= 11:
-                    chars[part] = {"pinyin": get_pinyin_list(part)[0], "id": id_clean, "src": "id_common"}
-            elif 2 <= len(part) <= 4:
-                # Only allow real HSK headwords from reverse mapping so ligatures never hijack phrases
-                if part not in words and part in hsk_words:
-                    if len(id_clean) <= 7 * len(part) + 2:
-                        words[part] = {"pinyin": get_pinyin_list(part), "id": id_clean, "src": "id_common"}
-
-    # --- Layer 5: Wikidict id-zh filtered strictly to HSK 1-6 + single chars ---
-    wiki_path = os.path.join(SRC_DIR, "id-zh_wiki.txt")
-    with open(wiki_path, encoding="utf-8") as f:
-        for line in f:
-            parts = line.rstrip("\n").split("\t")
-            if len(parts) != 2:
-                continue
-            id_raw, zh_w = parts[0].strip(), parts[1].strip()
-            if not IS_HAN(zh_w):
-                continue
-            # Clean wiki title (strip disambiguation parens)
-            id_clean = re.sub(r"\s*\([^)]*\)", "", id_raw).strip()
-            if not ALLOWED_ID_RE.match(id_clean):
-                continue
-            # Skip obvious proper-noun/title noise (all-caps acronyms or >2 words)
-            if id_clean.isupper() or len(id_clean.split()) > 2:
-                continue
-            if len(zh_w) == 1:
-                if zh_w not in chars and len(id_clean) <= 11 and " " not in id_clean:
-                    chars[zh_w] = {"pinyin": get_pinyin_list(zh_w)[0], "id": id_clean.lower(), "src": "wikidict"}
-            elif 2 <= len(zh_w) <= 4 and zh_w in hsk_words and hsk_words[zh_w]["level"] <= 6:
-                if zh_w not in words and len(id_clean) <= 7 * len(zh_w) + 2:
-                    words[zh_w] = {"pinyin": get_pinyin_list(zh_w), "id": id_clean.lower(), "src": "wikidict"}
-
-    # --- Layer 6: Ensure every single character appearing in any included word or HSK 1-6 has a pinyin entry ---
-    # First collect all characters from words + HSK 1-6 + top HSK 7-9
-    all_target_chars = set(chars.keys())
-    for w in words:
-        for ch in w:
-            all_target_chars.add(ch)
-    for ch, lvl in hsk_chars_by_lvl.items():
-        if lvl <= 7:
-            all_target_chars.add(ch)
-
-    pinyin_only_count = 0
-    for ch in sorted(all_target_chars):
-        if ch not in chars:
-            chars[ch] = {"pinyin": get_pinyin_list(ch)[0], "id": "", "src": "pypinyin_only"}
-            pinyin_only_count += 1
+        if w[0] in BAD_STARTS:
+            continue
+        if w.endswith("的") and w not in ALLOWED_ENDING_DE:
+            continue
+        if not all(c in chars for c in w):
+            continue
+        max_len = 7 * len(w) + 2
+        gloss = lc_word_id.get(w) or ayo_word_id.get(w) or cidict_best_gloss(cidict, w, max_len=max_len, is_single=False)
+        if gloss:
+            py_list = get_word_pinyin_list(w, char_py_map)
+            add_word_and_trad(w, py_list, gloss)
 
     # Verify all multi-char word components exist in chars
     for w in list(words.keys()):
         if not all(c in chars for c in w):
             del words[w]
 
-    # Sort deterministically
+    basic_covered = sum(1 for cp in range(0x4E00, 0xA000) if chr(cp) in chars)
     out = {
         "meta": {
+            "language": "id",
+            "unicode_range": "U+4E00..U+9FFF (+ U+3007)",
+            "basic_cjk_covered": basic_covered,
             "total_chars": len(chars),
+            "chars_with_pinyin": sum(1 for v in chars.values() if v["pinyin"]),
             "chars_with_id": sum(1 for v in chars.values() if v["id"]),
-            "chars_pinyin_only": pinyin_only_count,
+            "chars_pinyin_only": sum(1 for v in chars.values() if v["pinyin"] and not v["id"]),
             "total_words": len(words),
             "words_by_len": {
                 str(n): sum(1 for w in words if len(w) == n)
                 for n in sorted(set(len(w) for w in words))
             },
         },
-        "chars": {k: {"pinyin": v["pinyin"], "id": v["id"]} for k, v in sorted(chars.items())},
-        "words": {k: {"pinyin": v["pinyin"], "id": v["id"]} for k, v in sorted(words.items())},
+        "chars": {k: chars[k] for k in sorted(chars)},
+        "words": {k: words[k] for k in sorted(words)},
     }
 
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
 
-    print("Dictionary written to:", OUT_PATH)
+    print("Indonesian dictionary written to:", OUT_PATH)
     print("Stats:", json.dumps(out["meta"], indent=2))
 
-    # Check HSK 1-3 character coverage with Indonesian gloss
-    for max_lvl in [1, 2, 3, 4, 6]:
+    for max_lvl in [1, 2, 3, 4, 5, 6, 7]:
         lvl_chars = {ch for ch, lvl in hsk_chars_by_lvl.items() if lvl <= max_lvl}
+        if not lvl_chars:
+            continue
         with_id = sum(1 for ch in lvl_chars if chars.get(ch, {}).get("id"))
         print(f"HSK 1-{max_lvl} chars with Indonesian gloss: {with_id}/{len(lvl_chars)} ({100*with_id/len(lvl_chars):.1f}%)")
 
-    # Print sample sentences word segmentation check
     samples = [
         "你好，我是印尼学生，我很喜欢学习中文！",
-        "今天天气很好，我们一起去图书馆看书吧。",
-        "谢谢你的帮助，没关系，不客气。",
-        "明天我用电脑听音乐，再去银行。",
+        "你好，我是印尼學生，我很喜歡學習中文和電腦科學！",
+        "臺灣、香港、新加坡和印度尼西亞都是好朋友。",
+        "赵钱孙李，周吴郑王；柠檬草莓，蝴蝶尴尬。",
     ]
     print("\n--- Sample sentence token preview ---")
     for s in samples:
@@ -1075,7 +1328,7 @@ def main():
         while i < len(s):
             matched = None
             for n in (5, 4, 3, 2):
-                sub = s[i:i+n]
+                sub = s[i : i + n]
                 if sub in words:
                     matched = (sub, " ".join(words[sub]["pinyin"]), words[sub]["id"])
                     i += n
@@ -1090,7 +1343,7 @@ def main():
             else:
                 toks.append(matched)
         print(" ", s)
-        print("   ->", " | ".join(f"{t[0]}({t[1]}={t[2]})" if t[1] else t[0] for t in toks))
+        print("   ->", " | ".join(f"{t[0]}({t[1]}={t[2]})" if (t[1] or t[2]) else t[0] for t in toks))
 
 
 if __name__ == "__main__":

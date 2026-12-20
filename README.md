@@ -1,6 +1,6 @@
 # Hanzi Fonts (`hanzi-fonts`)
 
-Open-source Simplified Chinese (`简体中文`) sans-serif OpenType/TrueType fonts with built-in Indonesian & English translations (and Pinyin), derived from **Noto Sans CJK SC**.
+Open-source Simplified & Traditional Chinese (`简体中文` & `繁體中文` — **100% of Unicode Basic CJK Unified Ideographs `U+4E00–U+9FFF`** + `〇`) sans-serif OpenType/TrueType fonts with built-in Indonesian & English translations (and Pinyin), derived from **Noto Sans CJK / Source Han Sans SC**.
 
 ---
 
@@ -15,13 +15,14 @@ Displays **Indonesian translations directly above** each Chinese character and m
 ### Included Font Files (`dist/`)
 | File | Weight | Format | Size |
 |------|--------|--------|------|
-| `dist/HanziIndoSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~4.8 MB |
-| `dist/HanziIndoSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~1.6 MB |
+| `dist/HanziIndoSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~10.48 MB |
+| `dist/HanziIndoSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~3.42 MB |
 
 ### Coverage & Build (`hanzi-indo/`)
-- **8,083** single Simplified Chinese characters with concise Indonesian glosses
-- **9,739** multi-character Chinese words (2–5 characters: HSK 2.0 & 3.0 Levels 1–9 + modern/Indonesian terms) using OpenType `ccmp` + `liga` across `DFLT`, `hani` (`dflt`/`ZHS `), and `latn`
-- Glosses derived from **CC-CIDICT v29** (CC BY-SA 4.0), **ayoMandarin** (CC BY-SA 4.0), **complete-hsk-vocabulary** (MIT), and curated overrides
+- **20,992 / 20,992** Basic CJK Unified Ideographs (`U+4E00–U+9FFF`, Simplified & Traditional Chinese) + `〇` (`U+3007`)
+- **14,132** single Chinese characters with concise Indonesian glosses (**100% of HSK 1–7**)
+- **15,748** multi-character Chinese words (2–5 characters, Simplified & Traditional: HSK 2.0 & 3.0 Levels 1–9 + modern/Indonesian terms) using OpenType `ccmp` + `liga` across `DFLT`, `hani` (`dflt`/`ZHS `/`ZHT `/`ZHH `), and `latn`
+- Glosses derived from **CC-CIDICT v1.29** (CC BY-SA 4.0), **ayoMandarin** (CC BY-SA 4.0), **complete-hsk-vocabulary** (MIT), **Unicode Unihan**, and curated overrides
 - Rebuild after editing `hanzi-indo/data/vocab.json`:
   ```bash
   python3 hanzi-indo/build_font.py
@@ -34,7 +35,7 @@ Displays **Indonesian translations directly above** each Chinese character and m
 
 ## 2. HanziPinyinID Sans (Pinyin Above + Indonesian Below)
 
-A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived from Noto Sans CJK SC that renders:
+A Simplified & Traditional Chinese sans-serif font family (**Regular** & **Bold**) derived from Noto Sans CJK / Source Han Sans SC that renders:
 - **Pinyin with tone marks** centered above each Chinese character
 - **Indonesian translations** centered below each Chinese character or multi-character word
 
@@ -46,16 +47,16 @@ A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived fro
 
 | File | Weight | Format | Size |
 |------|--------|--------|------|
-| `dist/HanziPinyinIDSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~1.63 MB |
-| `dist/HanziPinyinIDSans-Bold.ttf` | Bold (700) | TrueType / OpenType | ~1.62 MB |
-| `dist/HanziPinyinIDSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~0.58 MB |
-| `dist/HanziPinyinIDSans-Bold.woff2` | Bold (700) | Web Font (WOFF2) | ~0.60 MB |
+| `dist/HanziPinyinIDSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~9.57 MB |
+| `dist/HanziPinyinIDSans-Bold.ttf` | Bold (700) | TrueType / OpenType | ~9.52 MB |
+| `dist/HanziPinyinIDSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~3.08 MB |
+| `dist/HanziPinyinIDSans-Bold.woff2` | Bold (700) | Web Font (WOFF2) | ~3.16 MB |
 
 ### Coverage
 
-- **3,318** Simplified Chinese characters with Pinyin above
-- **1,460** single-character Indonesian glosses (including **100% of HSK 1–3** characters and **71.6% of HSK 4**)
-- **2,794** multi-character Chinese words (2–5 characters) via OpenType `liga` + `calt` ligatures, with:
+- **20,992 / 20,992** Basic CJK Unified Ideographs (`U+4E00–U+9FFF`, Simplified & Traditional) + `〇` (`U+3007`), including **20,925** tone-marked Mandarin Pinyin readings
+- **13,501** single-character Indonesian glosses (**100% of HSK 1–7** characters)
+- **6,826** multi-character Chinese words (2–5 characters, Simplified & Traditional) via OpenType `liga` + `calt` ligatures, with:
   - Context-aware per-character Pinyin (including heteronyms such as `银行` *yín háng* vs `行` *xíng*, and `音乐` *yīn yuè* vs `乐` *lè*)
   - A subtle word-grouping hairline bar
   - Unified Indonesian word translation centered underneath
@@ -64,7 +65,7 @@ A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived fro
 
 ## 3. HanziPinyinEN Sans (Pinyin Above + English Below)
 
-A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived from Noto Sans CJK SC that renders:
+A Simplified & Traditional Chinese sans-serif font family (**Regular** & **Bold**) derived from Noto Sans CJK / Source Han Sans SC that renders:
 - **Pinyin with tone marks** centered above each Chinese character
 - **English word & character translations** centered below each Chinese character or multi-character word
 
@@ -76,16 +77,16 @@ A Simplified Chinese sans-serif font family (**Regular** & **Bold**) derived fro
 
 | File | Weight | Format | Size |
 |------|--------|--------|------|
-| `dist/HanziPinyinENSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~1.62 MB |
-| `dist/HanziPinyinENSans-Bold.ttf` | Bold (700) | TrueType / OpenType | ~1.61 MB |
-| `dist/HanziPinyinENSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~0.57 MB |
-| `dist/HanziPinyinENSans-Bold.woff2` | Bold (700) | Web Font (WOFF2) | ~0.58 MB |
+| `dist/HanziPinyinENSans-Regular.ttf` | Regular (400) | TrueType / OpenType | ~9.46 MB |
+| `dist/HanziPinyinENSans-Bold.ttf` | Bold (700) | TrueType / OpenType | ~9.41 MB |
+| `dist/HanziPinyinENSans-Regular.woff2` | Regular (400) | Web Font (WOFF2) | ~3.13 MB |
+| `dist/HanziPinyinENSans-Bold.woff2` | Bold (700) | Web Font (WOFF2) | ~3.17 MB |
 
 ### Coverage
 
-- **3,121** Simplified Chinese characters with Pinyin above
-- **2,982** single-character English glosses (**100% of HSK 1–3**, **98.2% of HSK 1–6**)
-- **2,744** multi-character Chinese words (2–5 characters) via OpenType `liga` + `calt` ligatures, with context-aware heteronym Pinyin and a subtle word-grouping hairline bar
+- **20,992 / 20,992** Basic CJK Unified Ideographs (`U+4E00–U+9FFF`, Simplified & Traditional) + `〇` (`U+3007`), including **20,925** tone-marked Mandarin Pinyin readings
+- **14,078** single-character English glosses (**100% of HSK 1–7** characters)
+- **6,796** multi-character Chinese words (2–5 characters, Simplified & Traditional) via OpenType `liga` + `calt` ligatures, with context-aware heteronym Pinyin and a subtle word-grouping hairline bar
 
 ---
 
@@ -147,15 +148,17 @@ Replace fonts on any website live with any of the 5 bundled Hanzi fonts (no OS i
 
 ## Customizing Dictionaries & Rebuilding (`HanziPinyinID` / `HanziPinyinEN`)
 
-Edit `dictionary.json` (Indonesian) or `dictionary_en.json` (English), then regenerate the TTF and WOFF2 fonts:
+Edit `dictionary.json` (Indonesian) or `dictionary_en.json` (English), then regenerate the TTF and WOFF2 fonts and self-contained HTML previews:
 
 ```bash
 python3 scripts/build_fonts.py --lang id   # Indonesian edition
 python3 scripts/build_fonts.py --lang en   # English edition
 python3 scripts/build_fonts.py --lang all  # Both editions
+python3 scripts/update_previews.py         # Sync preview.html & preview_en.html
+python3 scripts/verify_coverage.py         # Verify 20,992/20,992 Basic CJK coverage & specimens
 ```
 
 ## Licenses & Attribution
 
-- Base glyph outlines: **Noto Sans CJK SC** (SIL Open Font License 1.1)
-- Pinyin, Indonesian & English dictionary sources: curated entries + **CC-CEDICT** (CC BY-SA 4.0) + **CC-CIDICT v29** (CC BY-SA 4.0) + HSK 3.0 vocabulary datasets (`Hawreirei/LearnChinese`, `leiinc/ayoMandarin`) + `pypinyin`.
+- Base glyph outlines: **Noto Sans CJK / Source Han Sans SC v2.005** (SIL Open Font License 1.1)
+- Pinyin, Indonesian & English dictionary sources: curated entries + **CC-CEDICT** (CC BY-SA 4.0) + **CC-CIDICT v1.29** (CC BY-SA 4.0) + **Unicode Unihan Database** (Unicode License) + HSK 3.0 vocabulary datasets (`Hawreirei/LearnChinese`, `leiinc/ayoMandarin`, `drkameleon/complete-hsk-vocabulary`) + `pypinyin`.

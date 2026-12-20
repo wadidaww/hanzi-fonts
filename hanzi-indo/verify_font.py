@@ -14,12 +14,12 @@ OUT_DIR = BASE_DIR / "previews"
 SENTENCES = [
     "你好，我来自印度尼西亚！",
     "我非常喜欢学习中文和中国文化。",
+    "你好，我喜歡學習中文和電腦科學！（繁體中文）",
     "今天天气很好，我们一起去公园散步吧。",
     "谢谢你的帮助，不客气！",
     "明天我要坐飞机去北京旅游。",
     "人工智能技术发展得非常快。",
-    "爸爸和妈妈在厨房做晚饭，非常好吃！",
-    "雅加达和巴厘岛是印尼著名的地方。",
+    "雅加达、巴厘岛和臺灣都是著名的地方。",
 ]
 
 
@@ -75,7 +75,7 @@ def main():
     draw.text((36, 18), "HanziIndo Sans Regular — Live HarfBuzz Specimen", fill=(255, 255, 255), font=hdr_font)
     draw.text(
         (36, 54),
-        "Simplified Chinese + Indonesian translations on top  |  8,083 characters  +  9,739 OpenType word ligatures",
+        "Simplified & Traditional Chinese (all 20,992 Basic CJK)  |  14,132 character glosses  +  15,748 word ligatures",
         fill=(148, 163, 184),
         font=sub_font,
     )
