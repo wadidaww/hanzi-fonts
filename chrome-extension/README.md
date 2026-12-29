@@ -1,17 +1,33 @@
-# Hanzi & Custom Font Replacer — Chrome extension for Pinyin and English
+# Hanzi & Custom Font Replacer — Pinyin and English for Chrome and Firefox
 
 Read Chinese web pages with tone-marked Mandarin Pinyin above the characters and English meanings below. The extension includes [HanziPinyinEN Sans](../README.md#hanzipinyinen-sans-font-downloads) and two Indonesian font families. You don’t need to install fonts on your computer.
 
-**[Download the Chrome extension (ZIP)](https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/hanzi-font-replacer-chrome-extension.zip)** · [Compare the fonts and download TTF or WOFF2 files](../README.md)
+[Download for Chromium browsers](https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/hanzi-font-replacer-chrome-extension.zip) · [Download for Firefox](https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/hanzi-font-replacer-firefox-extension.zip) · [Desktop and web fonts](../README.md)
 
-## Install in Google Chrome
+## Chromium browsers
 
-1. Extract the ZIP into a permanent folder. If you cloned the repository, use its `chrome-extension/` folder directly.
-2. Enter `chrome://extensions` in the address bar and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the folder that directly contains `manifest.json`.
-4. Open Chrome’s **Extensions** menu and pin **Hanzi & Custom Font Replacer**. Open or refresh a web page containing Chinese text.
+Use the same Chromium ZIP for the following desktop browsers. Extract it to a permanent folder. From a repository checkout, you can use the `chrome-extension/` folder directly.
 
-In Microsoft Edge, use `edge://extensions`. In Brave or Arc, open the browser’s extensions manager and look for **Developer mode** and **Load unpacked**.
+| Browser | Extensions page |
+| --- | --- |
+| Google Chrome | `chrome://extensions` |
+| Microsoft Edge | `edge://extensions` |
+| Brave | `brave://extensions` |
+| Opera | `opera://extensions` |
+| Vivaldi | `vivaldi://extensions` |
+| Arc | Open **Manage Extensions** from the Extensions menu. |
+
+Turn on **Developer mode**, click **Load unpacked** and select the folder that directly contains `manifest.json`. Pin **Hanzi & Custom Font Replacer** in the extensions menu, then open or refresh a web page containing Chinese text.
+
+## Firefox desktop
+
+Use the Firefox ZIP on Firefox 140 or newer. It contains Firefox background scripts in place of the Chromium service worker.
+
+1. Open `about:debugging` and select **This Firefox**.
+2. Click **Load Temporary Add-on** and choose `hanzi-font-replacer-firefox-extension.zip`. You can also extract the Firefox ZIP and select its `manifest.json`.
+3. Open a normal web page and choose **Hanzi & Custom Font Replacer** from the extensions menu. Allow site access if prompted, then refresh the page.
+
+The ZIP is unsigned. Firefox removes it when you restart the browser. Load the ZIP again for another session. Standard Firefox requires [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/) for permanent installation.
 
 ## Show Pinyin and English on web pages
 
@@ -26,7 +42,7 @@ The initial setting is **HanziPinyinID Sans (Regular)** with Indonesian meanings
 
 <img src="../docs/chrome-extension.png" width="388" alt="Font Replacer popup with HanziPinyinEN Sans Regular, Chinese Only and Word Translations selected. The preview shows 你好 with nǐ hǎo above and hello below.">
 
-[Test the extension on Simplified and Traditional Chinese text](../README.md#try-the-chrome-extension-on-this-page) and compare the Pinyin and English meanings with the examples.
+[Test the extension on Simplified and Traditional Chinese text](../README.md#try-the-extension-on-this-page) and compare the Pinyin and English meanings with the examples.
 
 Try switching **Word Translations (Ligatures)** off and on. In **Live Preview**, 你好 changes between “you” and “good” as separate characters and “hello” as a word. In both modes, copying the text gives you 你好.
 
@@ -48,14 +64,28 @@ To pause a single site while keeping the extension on elsewhere, leave **All Sit
 
 ## Site access and privacy
 
-The [Manifest V3 extension](manifest.json) runs a [content script](content.js) on permitted pages and frames to apply font styles. It uses the active tab’s hostname for site rules and stores your preferences and uploaded fonts in `chrome.storage.local`. The bundled fonts contain the readings and meanings. No translation service receives the page text.
+The [Manifest V3 extension](manifest.json) runs a [content script](content.js) on permitted pages and frames to apply font styles. It uses the active tab’s hostname for site rules and stores your preferences and uploaded fonts in local extension storage (`storage.local`). The bundled fonts contain the readings and meanings. No translation service receives the page text.
 
 ## Troubleshooting
 
 | Problem | What to try |
 | --- | --- |
-| Chrome can’t find the manifest | Extract the ZIP and select the folder containing `manifest.json` alongside `popup/` and `fonts/`. |
-| The popup changes but the page doesn’t | Refresh the page and check Chrome’s site access setting and the site’s rule. Chrome blocks extensions on internal pages such as `chrome://extensions` and on the Chrome Web Store. Text inside images won’t change. |
+| A Chromium browser can’t find the manifest | Extract the ZIP and select the folder containing `manifest.json` alongside `popup/` and `fonts/`. |
+| The popup changes but the page doesn’t | Refresh the page and check the browser’s site permissions and the site’s rule. Internal pages, extension stores and other protected sites can block extensions. Text inside images won’t change. |
+| Firefox reports a missing background script or a service worker error | Use the Firefox ZIP. The source folder and Chrome ZIP use a Chromium manifest. |
 | You see Indonesian instead of English | Select **HanziPinyinEN Sans**. Check the hostname tab for a rule overriding **All Sites**. |
 | Pinyin or meanings overlap | Increase **Line Height**. If the site fixes the height of a text box, try a smaller **Font Size Boost**. |
 | Some meanings are missing | Enable **Word Translations (Ligatures)** and try 电脑 or 電腦 (“computer”). The font can only group words in its dictionary. Separate HTML elements can also break a word across text runs. |
+
+## Build and test both packages
+
+From the repository root, run the following commands with Python 3.
+
+```sh
+python3 scripts/build_extensions.py
+python3 tests/test_extensions.py
+```
+
+The builder uses the [shared source manifest](manifest.json) and writes both ZIPs to [dist/](../dist/). The tests compare each archive with a fresh build and check the manifest, scripts, icons and bundled fonts. To try a change, reload the unpacked source in Chromium or remove the old temporary add-on and load the rebuilt Firefox ZIP.
+
+For an optional Firefox smoke test, install Selenium 4.55 or newer in a Python environment with Firefox and geckodriver available. Run `python3 tests/firefox_smoke.py`. It temporarily installs the ZIP in a fresh profile, checks the default font on a local page and loads the English web font.

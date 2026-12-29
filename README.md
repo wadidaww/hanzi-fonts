@@ -1,15 +1,25 @@
-# Hanzi Fonts — Chrome extension for Pinyin and English
+# Hanzi Fonts — Chrome and Firefox extensions for Pinyin and English
 
-Use **Hanzi & Custom Font Replacer** to read Simplified and Traditional Chinese on the web. The Chrome extension shows **Mandarin Pinyin above the Hanzi and English meanings below** using the bundled **HanziPinyinEN Sans** font. No system font installation is needed.
+Use **Hanzi & Custom Font Replacer** to read Simplified and Traditional Chinese on the web. The extension shows **Mandarin Pinyin above the Hanzi and English meanings below** using the bundled **HanziPinyinEN Sans** font. No system font installation is needed.
 
-**[Download the Chrome extension (ZIP)][extension]** · [Extension guide](chrome-extension/README.md) · [Download the English font (TTF)][en-reg]
+**[Chrome, Edge, Brave, Opera and Vivaldi (ZIP)][extension]** · **[Firefox (temporary ZIP)][firefox]** · [English font (TTF)][en-reg]
 
-## Install the Chrome extension
+## Install the browser extension
 
-1. Extract the [extension ZIP][extension] to a folder you can keep.
-2. Enter `chrome://extensions` in Chrome’s address bar and enable **Developer mode**.
+### Chrome, Edge, Brave, Opera and Vivaldi
+
+1. Extract the [Chromium extension ZIP][extension] to a folder you can keep.
+2. Open your browser’s extensions manager (`chrome://extensions` in Chrome) and enable **Developer mode**. [Find your browser’s extensions page](chrome-extension/README.md#chromium-browsers).
 3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
-4. Pin **Hanzi & Custom Font Replacer** from Chrome’s Extensions menu, then open or refresh a page with Chinese text.
+4. Pin **Hanzi & Custom Font Replacer** from the extensions menu and refresh a page with Chinese text.
+
+### Firefox desktop (140 or newer)
+
+1. Download the [Firefox ZIP][firefox] and leave it zipped.
+2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on**.
+3. Select the Firefox ZIP, then refresh a page with Chinese text.
+
+**Firefox removes temporary add-ons on restart.** Repeat steps 2 and 3 to load it again. A permanent install in standard Firefox requires a Mozilla-signed build.
 
 ### Switch to Pinyin and English
 
@@ -21,9 +31,9 @@ The extension starts with Indonesian meanings on **All Sites**. Open the popup a
 
 To use the extension on just one website, turn off **All Sites**, select the site’s hostname and turn the switch back on. [Learn about site rules, custom fonts and troubleshooting](chrome-extension/README.md).
 
-### Try the Chrome extension on this page
+### Try the extension on this page
 
-Refresh this README in Chrome after installation. With **HanziPinyinEN Sans** and **Word Translations (Ligatures)** enabled, check the first two columns against the last two.
+Refresh this README in your browser after installation. With **HanziPinyinEN Sans** and **Word Translations (Ligatures)** enabled, check the first two columns against the last two.
 
 | Simplified Chinese | Traditional Chinese | Pinyin above | English below |
 | --- | --- | --- | --- |
@@ -31,7 +41,7 @@ Refresh this README in Chrome after installation. With **HanziPinyinEN Sans** an
 | 银行 | 銀行 | yín háng | bank |
 | 音乐 | 音樂 | yīn yuè | music |
 
-If you see plain characters, check that the extension is enabled for this site. If you see Indonesian, select **HanziPinyinEN Sans** under the site’s hostname. [Troubleshoot the Chrome extension](chrome-extension/README.md#troubleshooting).
+If you see plain characters, check that the extension is enabled for this site. If you see Indonesian, select **HanziPinyinEN Sans** under the site’s hostname. [Troubleshoot the extension](chrome-extension/README.md#troubleshooting).
 
 ### Compare word and character translations
 
@@ -132,7 +142,7 @@ python3 hanzi-indo/build_font.py
 python3 hanzi-indo/verify_font.py
 ```
 
-To test a rebuilt font in Chrome, copy its WOFF2 file from `dist/` to `chrome-extension/fonts/`, reload the unpacked extension and refresh the page.
+To test a rebuilt font in your browser, copy its WOFF2 file from `dist/` to `chrome-extension/fonts/`, then [rebuild and reload the extension](chrome-extension/README.md#build-and-test-both-packages).
 
 ## Licenses and attribution
 
@@ -140,6 +150,7 @@ To test a rebuilt font in Chrome, copy its WOFF2 file from `dist/` to `chrome-ex
 - Readings and meanings draw on curated entries, CC-CEDICT and CC-CIDICT v1.29 (CC BY-SA 4.0), the Unicode Unihan Database (Unicode License) and `pypinyin`.
 - HSK vocabulary sources include [Hawreirei/LearnChinese](https://github.com/Hawreirei/LearnChinese), [leiinc/ayoMandarin](https://github.com/leiinc/ayoMandarin) (CC BY-SA 4.0) and [drkameleon/complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) (MIT).
 
+[firefox]: https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/hanzi-font-replacer-firefox-extension.zip
 [extension]: https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/hanzi-font-replacer-chrome-extension.zip
 [en-reg]: https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/HanziPinyinENSans-Regular.ttf
 [en-bold]: https://github.com/wadidaww/hanzi-fonts/raw/refs/heads/main/dist/HanziPinyinENSans-Bold.ttf

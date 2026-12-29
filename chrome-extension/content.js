@@ -4,6 +4,7 @@
  * and applies clean, live-updatable CSS overrides across the document and open Shadow DOMs.
  */
 (function () {
+  const api = globalThis.browser ?? globalThis.chrome;
   const STYLE_ID = "__hfr-font-override-style__";
   const CJK_UNICODE_RANGE =
     "U+4E00-9FFF, U+3400-4DBF, U+F900-FAFF, U+3000-303F, U+FF00-FFEF";
@@ -87,7 +88,7 @@
     let fontStack = fontMeta.family;
 
     if (fontMeta.category === "bundled") {
-      const fontUrl = chrome.runtime.getURL(fontMeta.file);
+      const fontUrl = api.runtime.getURL(fontMeta.file);
       const unicodeRule = cfg.targetMode === "cjk" ? `unicode-range: ${CJK_UNICODE_RANGE};` : "";
       chunks.push(`
 @font-face {
@@ -196,7 +197,7 @@ html {
 
   async function refreshFromStorage() {
     try {
-      const storage = await chrome.storage.local.get(["global", "siteOverrides", "uploadedFonts"]);
+      const storage = await api.storage.local.get(["global", "siteOverrides", "uploadedFonts"]);
       const cfg = HFRCatalog.getEffectiveConfig(storage, getHostname());
       const fontMeta = HFRCatalog.resolveFontMeta(
         cfg.fontId,
@@ -232,7 +233,7 @@ html {
   });
 
   // Live react to popup changes across all open tabs with zero reload
-  chrome.storage.onChanged.addListener(() => {
+  api.storage.onChanged.addListener(() => {
     refreshFromStorage();
   });
 
