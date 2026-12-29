@@ -1,24 +1,33 @@
-# Hanzi Fonts — Chrome extension and Pinyin fonts with English meanings
+# Hanzi Fonts — Chrome extension for Pinyin and English
 
-Read Simplified and Traditional Chinese with **Mandarin Pinyin above the Hanzi and English meanings below**. The **Hanzi & Custom Font Replacer** Chrome extension includes the **HanziPinyinEN Sans** font. You can also use it in documents or embed it on a website.
+Use **Hanzi & Custom Font Replacer** to read Simplified and Traditional Chinese on the web. The Chrome extension shows **Mandarin Pinyin above the Hanzi and English meanings below** using the bundled **HanziPinyinEN Sans** font. No system font installation is needed.
 
-**[Download the Chrome extension (ZIP)][extension]** · **[Download the English font (TTF)][en-reg]** · [See full sentences](specimen_en.png)
+**[Download the Chrome extension (ZIP)][extension]** · [Extension guide](chrome-extension/README.md) · [Download the English font (TTF)][en-reg]
+
+## Install the Chrome extension
+
+1. Extract the [extension ZIP][extension] to a folder you can keep.
+2. Enter `chrome://extensions` in Chrome’s address bar and enable **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
+4. Pin **Hanzi & Custom Font Replacer** from Chrome’s Extensions menu, then open or refresh a page with Chinese text.
+
+### Switch to Pinyin and English
+
+The extension starts with Indonesian meanings on **All Sites**. Open the popup and change **Selected Font** to **HanziPinyinEN Sans (Regular)** or **HanziPinyinEN Sans (Bold)**. Choose **Chinese Only (CJK)** and keep **Word Translations (Ligatures)** on.
+
+<p align="center">
+  <img src="docs/chrome-extension.png" width="340" alt="Hanzi &amp; Custom Font Replacer in Chrome with Pinyin and English selected. The live preview shows nǐ hǎo above 你好 and hello below.">
+</p>
+
+To use the extension on just one website, turn off **All Sites**, select the site’s hostname and turn the switch back on. [Learn about site rules, custom fonts and troubleshooting](chrome-extension/README.md).
+
+### Compare word and character translations
 
 ![HanziPinyinEN Sans shows 电脑 as diàn nǎo (computer) and 银行 as yín háng (bank) alongside their individual character readings.](docs/pinyin-english.png)
 
 With word translations on, **电脑** (*diàn nǎo*) means “computer.” Turn them off to see **电** (“electric”) and **脑** (“brain”) separately. Word mode also changes the pronunciation of **行** from *xíng* on its own to *háng* in **银行** (*yín háng*, “bank”).
 
-## Chrome extension for Pinyin and English
-
-The extension bundles all five font files, so you can start reading Chinese web pages without installing a system font.
-
-1. [Download the extension ZIP][extension] and extract it to a folder you can keep.
-2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder containing `manifest.json`.
-3. Open a page with Chinese text and click **Hanzi & Custom Font Replacer** in Chrome’s Extensions menu.
-4. Under **Selected Font**, switch from the Indonesian default to **HanziPinyinEN Sans (Regular)** or **HanziPinyinEN Sans (Bold)**.
-5. Choose **Chinese Only (CJK)** and leave **Word Translations (Ligatures)** on to see meanings for whole words.
-
-The extension starts on **All Sites**. [See the popup, set up just one site or troubleshoot the extension](chrome-extension/README.md).
+[See full sentences in Simplified and Traditional Chinese](specimen_en.png)
 
 ## HanziPinyinEN Sans font downloads
 
