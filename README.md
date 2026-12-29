@@ -21,6 +21,18 @@ The extension starts with Indonesian meanings on **All Sites**. Open the popup a
 
 To use the extension on just one website, turn off **All Sites**, select the site’s hostname and turn the switch back on. [Learn about site rules, custom fonts and troubleshooting](chrome-extension/README.md).
 
+### Try the Chrome extension on this page
+
+Refresh this README in Chrome after installation. With **HanziPinyinEN Sans** and **Word Translations (Ligatures)** enabled, check the first two columns against the last two.
+
+| Simplified Chinese | Traditional Chinese | Pinyin above | English below |
+| --- | --- | --- | --- |
+| 电脑 | 電腦 | diàn nǎo | computer |
+| 银行 | 銀行 | yín háng | bank |
+| 音乐 | 音樂 | yīn yuè | music |
+
+If you see plain characters, check that the extension is enabled for this site. If you see Indonesian, select **HanziPinyinEN Sans** under the site’s hostname. [Troubleshoot the Chrome extension](chrome-extension/README.md#troubleshooting).
+
 ### Compare word and character translations
 
 ![HanziPinyinEN Sans shows 电脑 as diàn nǎo (computer) and 银行 as yín háng (bank) alongside their individual character readings.](docs/pinyin-english.png)
