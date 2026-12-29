@@ -26,6 +26,8 @@ The initial setting is **HanziPinyinID Sans (Regular)** with Indonesian meanings
 
 <img src="../docs/chrome-extension.png" width="388" alt="Font Replacer popup with HanziPinyinEN Sans Regular, Chinese Only and Word Translations selected. The preview shows 你好 with nǐ hǎo above and hello below.">
 
+[Test the extension on Simplified and Traditional Chinese text](../README.md#try-the-chrome-extension-on-this-page) and compare the Pinyin and English meanings with the examples.
+
 Try switching **Word Translations (Ligatures)** off and on. In **Live Preview**, 你好 changes between “you” and “good” as separate characters and “hello” as a word. In both modes, copying the text gives you 你好.
 
 ## Use the extension on just one site
