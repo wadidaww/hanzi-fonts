@@ -1,13 +1,18 @@
-importScripts("shared/fonts-catalog.js");
+// Firefox loads the catalog first via background.scripts. Chromium uses a worker.
+if (typeof importScripts === "function") {
+  importScripts("shared/fonts-catalog.js");
+}
 
-chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.local.get(["global", "siteOverrides", "uploadedFonts"]);
+const api = globalThis.browser ?? globalThis.chrome;
+
+api.runtime.onInstalled.addListener(async () => {
+  const existing = await api.storage.local.get(["global", "siteOverrides", "uploadedFonts"]);
   const init = {};
   if (!existing.global) init.global = HFRCatalog.DEFAULT_STORAGE.global;
   if (!existing.siteOverrides) init.siteOverrides = {};
   if (!existing.uploadedFonts) init.uploadedFonts = [];
   if (Object.keys(init).length > 0) {
-    await chrome.storage.local.set(init);
+    await api.storage.local.set(init);
   }
   await updateBadgeForActiveTab();
 });
@@ -15,7 +20,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 async function updateBadgeForTab(tabId, url) {
   if (!tabId) return;
   try {
-    const storage = await chrome.storage.local.get(["global", "siteOverrides"]);
+    const storage = await api.storage.local.get(["global", "siteOverrides"]);
     let hostname = "";
     try {
       if (url && /^https?:/.test(url)) {
@@ -25,36 +30,36 @@ async function updateBadgeForTab(tabId, url) {
 
     const cfg = HFRCatalog.getEffectiveConfig(storage, hostname);
     if (cfg.enabled) {
-      await chrome.action.setBadgeText({ tabId, text: "ON" });
-      await chrome.action.setBadgeBackgroundColor({ tabId, color: "#2563EB" });
+      await api.action.setBadgeText({ tabId, text: "ON" });
+      await api.action.setBadgeBackgroundColor({ tabId, color: "#2563EB" });
     } else {
-      await chrome.action.setBadgeText({ tabId, text: "" });
+      await api.action.setBadgeText({ tabId, text: "" });
     }
   } catch (_) {}
 }
 
 async function updateBadgeForActiveTab() {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
     if (tab && tab.id) {
       await updateBadgeForTab(tab.id, tab.url);
     }
   } catch (_) {}
 }
 
-chrome.tabs.onActivated.addListener(async ({ tabId }) => {
+api.tabs.onActivated.addListener(async ({ tabId }) => {
   try {
-    const tab = await chrome.tabs.get(tabId);
+    const tab = await api.tabs.get(tabId);
     await updateBadgeForTab(tabId, tab.url);
   } catch (_) {}
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+api.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === "loading" || changeInfo.url) {
     updateBadgeForTab(tabId, tab.url);
   }
 });
 
-chrome.storage.onChanged.addListener(() => {
+api.storage.onChanged.addListener(() => {
   updateBadgeForActiveTab();
 });

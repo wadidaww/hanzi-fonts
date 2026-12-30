@@ -1,5 +1,6 @@
 (function () {
-  const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB limit for chrome.storage.local
+  const api = globalThis.browser ?? globalThis.chrome;
+  const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // Per-file limit for local storage
 
   const el = {
     toggleEnabled: document.getElementById("toggle-enabled"),
@@ -61,10 +62,10 @@
       delete current._hasSiteOverride;
       const updated = Object.assign({}, current, patch);
       state.siteOverrides[currentHostname] = updated;
-      await chrome.storage.local.set({ siteOverrides: state.siteOverrides });
+      await api.storage.local.set({ siteOverrides: state.siteOverrides });
     } else {
       state.global = Object.assign({}, HFRCatalog.DEFAULT_PROFILE, state.global || {}, patch);
-      await chrome.storage.local.set({ global: state.global });
+      await api.storage.local.set({ global: state.global });
     }
     render();
   }
@@ -82,7 +83,7 @@
     if (!fontMeta) return;
     if (fontMeta.category === "bundled" && !injectedPreviewFaces.has(fontMeta.id)) {
       const style = document.createElement("style");
-      const url = chrome.runtime.getURL(fontMeta.file);
+      const url = api.runtime.getURL(fontMeta.file);
       style.textContent = `@font-face { font-family: "${fontMeta.family}"; src: url("${url}") format("woff2"); font-weight: 100 900; font-style: normal; }`;
       document.head.appendChild(style);
       injectedPreviewFaces.add(fontMeta.id);
@@ -166,7 +167,7 @@
             updates.siteOverrides = state.siteOverrides;
           }
         }
-        await chrome.storage.local.set(updates);
+        await api.storage.local.set(updates);
         render();
       });
       row.appendChild(label);
@@ -200,7 +201,7 @@
       del.textContent = "Delete";
       del.addEventListener("click", async () => {
         delete state.siteOverrides[host];
-        await chrome.storage.local.set({ siteOverrides: state.siteOverrides });
+        await api.storage.local.set({ siteOverrides: state.siteOverrides });
         render();
       });
 
@@ -310,7 +311,7 @@
   el.btnResetSite.addEventListener("click", async () => {
     if (!currentHostname) return;
     delete state.siteOverrides[currentHostname];
-    await chrome.storage.local.set({ siteOverrides: state.siteOverrides });
+    await api.storage.local.set({ siteOverrides: state.siteOverrides });
     render();
   });
 
@@ -359,7 +360,7 @@
         const entry = { id, name: cleanName, family, dataUrl: reader.result, format: ext };
 
         state.uploadedFonts.push(entry);
-        await chrome.storage.local.set({ uploadedFonts: state.uploadedFonts });
+        await api.storage.local.set({ uploadedFonts: state.uploadedFonts });
         await savePatch({ fontId: id });
         showFeedback(`Added "${cleanName}" and applied!`, false);
       } catch (err) {
@@ -392,13 +393,13 @@
 
   // Initialize
   async function init() {
-    const stored = await chrome.storage.local.get(["global", "siteOverrides", "uploadedFonts"]);
+    const stored = await api.storage.local.get(["global", "siteOverrides", "uploadedFonts"]);
     state.global = Object.assign({}, HFRCatalog.DEFAULT_PROFILE, stored.global || {});
     state.siteOverrides = stored.siteOverrides || {};
     state.uploadedFonts = stored.uploadedFonts || [];
 
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const [tab] = await api.tabs.query({ active: true, currentWindow: true });
       if (tab && tab.url && /^https?:/.test(tab.url)) {
         currentHostname = new URL(tab.url).hostname;
         if (state.siteOverrides[currentHostname]) {
